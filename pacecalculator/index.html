@@ -83,6 +83,24 @@
   .lang-toggle button.active{background:var(--accent); color:var(--ink);}
   .page[hidden]{display:none;}
   body.kb{padding-bottom:70vh;}
+  .act-btn{padding:11px 14px; border-radius:12px; border:1px solid #3a4656; background:transparent; color:var(--text); font-size:14px; font-weight:700; font-family:inherit; -webkit-tap-highlight-color:transparent; transition:background .12s, border-color .12s, color .12s;}
+  .act-btn:active,.act-btn.confirm{background:var(--accent); border-color:var(--accent); color:var(--ink);}
+  .act-btn.danger.confirm{background:var(--warn); border-color:var(--warn); color:#fff;}
+  .act-row{display:flex; gap:8px; margin-top:12px;}
+  .act-row .act-btn{flex:1;}
+  .rec{background:var(--card2); border-radius:14px; padding:14px; margin-bottom:10px;}
+  .rec:last-child{margin-bottom:0;}
+  .rec-title{font-size:16px; font-weight:800; word-break:break-word;}
+  .rec-meta{font-size:12px; color:var(--sub); margin-top:5px; line-height:1.55;}
+  .rec-memo{font-size:13px; margin-top:6px; word-break:break-word;}
+  textarea.txtbox{width:100%; height:52vh; min-height:260px; padding:12px; border-radius:12px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:13px; line-height:1.6; font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace; resize:none; -webkit-appearance:none;}
+  .modal{position:fixed; top:0; right:0; bottom:0; left:0; z-index:50; background:rgba(0,0,0,.6); display:flex; align-items:flex-start; justify-content:center; padding:calc(max(env(safe-area-inset-top,0px),32px) + 40px) 16px 16px;}
+  .modal[hidden]{display:none;}
+  .sheet{width:100%; max-width:480px; background:var(--card); border:1px solid var(--border); border-radius:18px; padding:18px;}
+  .sheet h2{margin:0 0 14px; font-size:16px; color:var(--text);}
+  .sheet .field{margin-bottom:12px;}
+  .toast{position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 90px); transform:translateX(-50%); background:#1f2a37; color:var(--text); border:1px solid var(--border); padding:10px 16px; border-radius:20px; font-size:13px; font-weight:600; z-index:60; max-width:88%; text-align:center;}
+  .toast[hidden]{display:none;}
   .sub-badge{display:inline-block; margin-top:4px; padding:2px 8px; border-radius:10px; background:var(--accent); color:var(--ink); font-size:11px; font-weight:700;}
   .pred-btns{display:flex; flex-direction:column; gap:10px; margin:6px 0 20px;}
   .go-btn{width:100%; padding:16px; border-radius:16px; border:1.5px solid #3a4656; background:transparent; color:var(--text); font-size:16px; font-weight:700; font-family:inherit;}
@@ -153,12 +171,14 @@
     </div>
   </div>
   <div class="note" id="strideNote"></div>
+  <div class="act-row"><button class="act-btn" id="saveBtn" data-i18n="saveBtn">Save results</button></div>
 </div>
 
 <div class="pred-btns">
   <button class="go-btn" data-page="2" data-i18n="goPred">Predictions</button>
   <button class="go-btn" data-page="3" data-i18n="goTarget">Target Record</button>
   <button class="go-btn" data-page="4" data-i18n="goCal">Calories</button>
+  <button class="go-btn" data-page="5" id="goSavedBtn">Saved records</button>
 </div>
 
 </div>
@@ -287,6 +307,51 @@
 
 </div>
 
+<div class="page" id="page5" hidden>
+
+<button class="back-btn" data-i18n="back">Back</button>
+
+<div class="card">
+  <h2 data-i18n="savedLabel">Saved records</h2>
+  <div id="savedList"></div>
+  <div class="note" id="savedEmpty" style="margin-top:0"></div>
+</div>
+
+<button class="act-btn" id="exportAllBtn" style="width:100%" data-i18n="exportAll" hidden>All records as text</button>
+
+</div>
+
+<div class="page" id="page6" hidden>
+
+<button class="back-btn" data-i18n="back">Back</button>
+
+<div class="card">
+  <h2 id="txtHead"></h2>
+  <textarea class="txtbox" id="txtBox" readonly></textarea>
+  <div class="act-row">
+    <button class="act-btn" id="copyBtn" data-i18n="copyBtn">Copy</button>
+    <button class="act-btn" id="dlBtn" data-i18n="dlBtn">Download .txt</button>
+  </div>
+  <div class="note" data-i18n="txtNote"></div>
+</div>
+
+</div>
+
+<div class="modal" id="saveModal" hidden>
+  <div class="sheet">
+    <h2 data-i18n="saveTitle">Save results</h2>
+    <div class="field"><label data-i18n="nameLabel">Title</label><input type="text" id="saveName" maxlength="60" enterkeyhint="done"></div>
+    <div class="field"><label data-i18n="memoLabel">Memo (optional)</label><input type="text" id="saveMemo" maxlength="120" enterkeyhint="done"></div>
+    <div class="note" style="margin-top:0" data-i18n="saveAutoNote"></div>
+    <div class="act-row">
+      <button class="act-btn" id="saveCancel" data-i18n="cancel">Cancel</button>
+      <button class="act-btn" id="saveOk" data-i18n="saveOk">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
 <script>
 const I18N = {
   en: {
@@ -312,6 +377,19 @@ const I18N = {
     calBasis: (d,tm)=>`Based on the main screen: ${d} km · ${tm}`,
     calNeed: "Enter distance and time on the main screen first.",
     calNote: "Gross calories including resting metabolism (ACSM running equation). Individual results vary.",
+    saveBtn: "Save results", saveTitle: "Save results", nameLabel: "Title", memoLabel: "Memo (optional)", cancel: "Cancel", saveOk: "Save",
+    saveAutoNote: "Date and time are saved automatically.",
+    goSaved: "Saved records", savedLabel: "Saved records",
+    savedEmpty: "No saved records yet. Enter distance and time on the main screen, then tap Save results.",
+    loadBtn: "Load", viewBtn: "View text", delBtn: "Delete", delConfirm: "Tap again to delete",
+    exportAll: "All records as text", exportAllTitle: "All saved records",
+    copyBtn: "Copy", dlBtn: "Download .txt",
+    txtNote: "If the file does not save in this app, tap Copy and paste it into a notes app.",
+    tSaved: "Saved", tSaveFail: "Could not save (storage unavailable)", tNeed: "Enter distance and time first",
+    tCopied: "Copied", tCopyFail: "Copy failed. Select the text and copy it manually.", tDl: "Download requested",
+    tLoaded: "Loaded", tDeleted: "Deleted",
+    txApp: "Pace & Cadence Calculator", txTitle: "Title", txSaved: "Saved", txDist: "Distance", txTime: "Time", txPace: "Pace",
+    txSpeed: "Speed", txCad: "Cadence", txStep: "Step length", txSteps: "Total steps", txMemo: "Memo", txPred: "Race predictions (Riegel)",
     goTarget: "Target Record", tDistLabel: "Target distance (km)", tTimeLabel: "Target time", tResultLabel: "Required pace & speed",
     tHint: "Enter a distance and target time.",
     tNote: (km,p)=>`To run ${km} km in this time, hold ${p}/km the whole way.`,
@@ -346,6 +424,19 @@ const I18N = {
     calBasis: (d,tm)=>`첫 화면 입력값 기준: ${d}km · ${tm}`,
     calNeed: "첫 화면에서 거리와 시간을 먼저 입력해 주세요.",
     calNote: "안정시 대사량을 포함한 총 소모 칼로리입니다 (ACSM 달리기 공식). 개인차가 있을 수 있습니다.",
+    saveBtn: "결과 저장", saveTitle: "결과 저장", nameLabel: "제목", memoLabel: "메모 (선택)", cancel: "취소", saveOk: "저장",
+    saveAutoNote: "저장 날짜와 시간은 자동으로 기록됩니다.",
+    goSaved: "저장된 기록", savedLabel: "저장된 기록",
+    savedEmpty: "저장된 기록이 없습니다. 첫 화면에서 거리와 시간을 입력한 뒤 '결과 저장'을 눌러 주세요.",
+    loadBtn: "불러오기", viewBtn: "텍스트 보기", delBtn: "삭제", delConfirm: "한 번 더 누르면 삭제",
+    exportAll: "전체 기록 텍스트로 보기", exportAllTitle: "저장된 전체 기록",
+    copyBtn: "복사", dlBtn: "txt 파일로 저장",
+    txtNote: "이 앱에서 파일 저장이 안 되면 '복사'를 눌러 메모 앱에 붙여넣어 주세요.",
+    tSaved: "저장했습니다", tSaveFail: "저장하지 못했습니다 (저장소 사용 불가)", tNeed: "거리와 시간을 먼저 입력해 주세요",
+    tCopied: "복사했습니다", tCopyFail: "복사하지 못했습니다. 글자를 길게 눌러 직접 복사해 주세요.", tDl: "다운로드를 요청했습니다",
+    tLoaded: "불러왔습니다", tDeleted: "삭제했습니다",
+    txApp: "페이스 · 케이던스 계산기", txTitle: "제목", txSaved: "저장일시", txDist: "거리", txTime: "기록", txPace: "페이스",
+    txSpeed: "속도", txCad: "케이던스", txStep: "보폭", txSteps: "총 걸음 수", txMemo: "메모", txPred: "예상기록 (Riegel)",
     goTarget: "목표 기록", tDistLabel: "목표 거리 (km)", tTimeLabel: "목표 시간", tResultLabel: "필요한 페이스 · 스피드",
     tHint: "거리와 목표 시간을 입력해 주세요.",
     tNote: (km,p)=>`${km}km를 이 시간에 달리려면 처음부터 끝까지 ${p}/km 페이스로 달려야 합니다.`,
@@ -394,6 +485,9 @@ function applyLang(){
   });
   calc();
   calcCal();
+  renderSaved();
+  updateSavedBtn();
+  if(viewCtx && !document.getElementById('page6').hidden) refreshText();
 }
 
 langToggleEl.addEventListener('click', e=>{
@@ -618,14 +712,14 @@ document.getElementById('sexBtns').addEventListener('click', saveProfile);
 loadProfile();
 
 function showPage(n, fromHistory){
-  [1,2,3,4].forEach(i=>{ document.getElementById('page'+i).hidden = (i !== n); });
+  [1,2,3,4,5,6].forEach(i=>{ document.getElementById('page'+i).hidden = (i !== n); });
   if(n === 4) calcCal();
+  if(n === 5) renderSaved();
   window.scrollTo(0,0);
   if(!fromHistory && n !== 1){
     try{ history.pushState({p:n}, ''); }catch(e){}
   }
 }
-window.addEventListener('popstate', ()=>showPage(1, true));
 document.querySelectorAll('.go-btn').forEach(b=>b.addEventListener('click', ()=>{
   b.classList.add('pressed');
   setTimeout(()=>{ b.classList.remove('pressed'); showPage(parseInt(b.dataset.page)); }, 150);
@@ -633,6 +727,235 @@ document.querySelectorAll('.go-btn').forEach(b=>b.addEventListener('click', ()=>
 document.querySelectorAll('.back-btn').forEach(b=>b.addEventListener('click', ()=>{
   if(history.state && history.state.p > 1) history.back(); else showPage(1, true);
 }));
+
+// ===== Saved records =====
+const $ = id => document.getElementById(id);
+const SAVE_KEY = 'paceCalcSaved';
+let modalOpen = false, skipPop = false, viewCtx = null, toastTimer;
+
+function loadRecs(){
+  try{ const a = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]'); return Array.isArray(a) ? a : []; }
+  catch(e){ return []; }
+}
+function storeRecs(a){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(a)); return true; }
+  catch(e){ return false; }
+}
+const p2 = n => String(n).padStart(2,'0');
+function fmtDate(ts){
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+function fileStamp(ts){
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`;
+}
+function toast(msg){
+  const el = $('toast');
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ el.hidden = true; }, 2000);
+}
+function updateSavedBtn(){
+  const n = loadRecs().length;
+  $('goSavedBtn').textContent = I18N[currentLang].goSaved + (n ? ` (${n})` : '');
+}
+
+function currentInput(){
+  const d = parseFloat(distEl.value) || 0;
+  const sec = (parseFloat(hhEl.value)||0)*3600 + (parseFloat(mmEl.value)||0)*60 + (parseFloat(ssEl.value)||0);
+  const cad = parseFloat(cadEl.value) || 0;
+  return {d, sec, cad};
+}
+function defaultTitle(d, sec){
+  const t = I18N[currentLang];
+  const race = RACES.find(r => Math.abs(r.d - d) < 0.05);
+  const name = race ? t.raceNames[race.key] : `${+d.toFixed(3)} km`;
+  return `${name} ${fmtTime(sec)}`;
+}
+
+// --- save dialog (in-page; window.prompt/confirm are unreliable in WebView)
+function openModal(){
+  modalOpen = true;
+  $('saveModal').hidden = false;
+  try{ history.pushState({p:1, m:1}, ''); }catch(e){}
+  setTimeout(()=>{ const el = $('saveName'); el.focus(); el.select(); }, 60);
+}
+function closeModal(){
+  if(!modalOpen) return;
+  modalOpen = false;
+  $('saveModal').hidden = true;
+  if(history.state && history.state.m){ skipPop = true; history.back(); }
+}
+$('saveBtn').addEventListener('click', ()=>{
+  const c = currentInput();
+  if(c.d <= 0 || c.sec <= 0){ toast(I18N[currentLang].tNeed); return; }
+  $('saveName').value = defaultTitle(c.d, c.sec);
+  $('saveMemo').value = '';
+  openModal();
+});
+$('saveCancel').addEventListener('click', closeModal);
+$('saveModal').addEventListener('click', e=>{ if(e.target === $('saveModal')) closeModal(); });
+$('saveOk').addEventListener('click', ()=>{
+  if(!modalOpen) return;
+  const t = I18N[currentLang];
+  const c = currentInput();
+  if(c.d <= 0 || c.sec <= 0){ closeModal(); toast(t.tNeed); return; }
+  const rec = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    ts: Date.now(),
+    title: ($('saveName').value.trim() || defaultTitle(c.d, c.sec)).slice(0,60),
+    memo: $('saveMemo').value.trim().slice(0,120),
+    d: c.d, sec: c.sec, cad: c.cad
+  };
+  const recs = loadRecs(); recs.push(rec);
+  const ok = storeRecs(recs);
+  closeModal();
+  updateSavedBtn();
+  toast(ok ? t.tSaved : t.tSaveFail);
+});
+
+// --- recompute everything from the saved inputs (single source of truth)
+function recCompute(r){
+  const min = r.sec / 60;
+  const out = { pace: min / r.d, speed: r.d / (r.sec/3600), step: null, steps: null };
+  if(r.cad > 0){
+    out.step = ((r.d*1000) / min) / r.cad * 100;
+    out.steps = Math.round(r.cad * min);
+  }
+  out.preds = RACES.map(race=>{
+    const cur = Math.abs(race.d - r.d) < 0.05;
+    const ps = cur ? r.sec : r.sec * Math.pow(race.d / r.d, 1.06);
+    return {key: race.key, sec: ps, pace: (ps/60) / race.d, cur};
+  });
+  return out;
+}
+function recText(r){
+  const t = I18N[currentLang], c = recCompute(r), L = [];
+  L.push(`[${t.txApp}]`);
+  L.push(`${t.txTitle}: ${r.title}`);
+  L.push(`${t.txSaved}: ${fmtDate(r.ts)}`);
+  L.push(`${t.txDist}: ${+r.d.toFixed(3)} km`);
+  L.push(`${t.txTime}: ${fmtTime(r.sec)}`);
+  L.push(`${t.txPace}: ${fmtPace(c.pace)}/km`);
+  L.push(`${t.txSpeed}: ${c.speed.toFixed(2)} km/h`);
+  if(c.step !== null){
+    L.push(`${t.txCad}: ${+r.cad.toFixed(1)} spm`);
+    L.push(`${t.txStep}: ${c.step.toFixed(1)} cm`);
+    L.push(`${t.txSteps}: ${c.steps.toLocaleString('en-US')}`);
+  }
+  if(r.memo) L.push(`${t.txMemo}: ${r.memo}`);
+  L.push('');
+  L.push(t.txPred);
+  c.preds.forEach(p=>L.push(`- ${t.raceNames[p.key]}: ${fmtTime(p.sec)} (${fmtPace(p.pace)}/km)${p.cur ? t.currentTag : ''}`));
+  return L.join('\n');
+}
+
+// --- saved list
+function renderSaved(){
+  const t = I18N[currentLang];
+  const list = $('savedList');
+  const recs = loadRecs().sort((a,b)=>b.ts - a.ts);
+  list.innerHTML = '';
+  $('savedEmpty').textContent = recs.length ? '' : t.savedEmpty;
+  $('exportAllBtn').hidden = !recs.length;
+  recs.forEach(r=>{
+    const c = recCompute(r);
+    const box = document.createElement('div'); box.className = 'rec'; box.dataset.id = r.id;
+    const ti = document.createElement('div'); ti.className = 'rec-title'; ti.textContent = r.title;
+    const me = document.createElement('div'); me.className = 'rec-meta';
+    me.textContent = `${fmtDate(r.ts)} · ${+r.d.toFixed(3)} km · ${fmtTime(r.sec)} · ${fmtPace(c.pace)}/km`;
+    box.appendChild(ti); box.appendChild(me);
+    if(r.memo){ const mm = document.createElement('div'); mm.className = 'rec-memo'; mm.textContent = r.memo; box.appendChild(mm); }
+    const row = document.createElement('div'); row.className = 'act-row';
+    [['load', t.loadBtn], ['view', t.viewBtn], ['del', t.delBtn]].forEach(([act, label])=>{
+      const b = document.createElement('button');
+      b.className = 'act-btn' + (act === 'del' ? ' danger' : '');
+      b.dataset.act = act; b.textContent = label;
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+    list.appendChild(box);
+  });
+}
+function loadRec(id){
+  const r = loadRecs().find(x=>x.id === id);
+  if(!r) return;
+  const h = Math.floor(r.sec/3600), m = Math.floor((r.sec % 3600)/60);
+  const s = Math.round((r.sec - h*3600 - m*60) * 100) / 100;
+  distEl.value = +r.d.toFixed(3);
+  hhEl.value = h > 0 ? h : '';
+  mmEl.value = m;
+  ssEl.value = s;
+  cadEl.value = r.cad > 0 ? r.cad : '';
+  syncPresets(distEl, presetsEl);
+  calc(); calcCal();
+  if(history.state && history.state.p > 1) history.back(); else showPage(1, true);
+  toast(I18N[currentLang].tLoaded);
+}
+$('savedList').addEventListener('click', e=>{
+  const b = e.target.closest('button[data-act]');
+  if(!b) return;
+  const id = b.closest('.rec').dataset.id, act = b.dataset.act, t = I18N[currentLang];
+  if(act === 'load') loadRec(id);
+  else if(act === 'view') openText({kind:'one', id});
+  else if(act === 'del'){
+    if(b.classList.contains('confirm')){
+      storeRecs(loadRecs().filter(r=>r.id !== id));
+      renderSaved(); updateSavedBtn(); toast(t.tDeleted);
+    } else {
+      b.classList.add('confirm'); b.textContent = t.delConfirm;
+      setTimeout(()=>{ if(b.isConnected && b.classList.contains('confirm')){ b.classList.remove('confirm'); b.textContent = t.delBtn; } }, 3000);
+    }
+  }
+});
+
+// --- text view / copy / download
+function openText(ctx){ viewCtx = ctx; refreshText(); showPage(6); }
+function refreshText(){
+  if(!viewCtx) return;
+  const t = I18N[currentLang], recs = loadRecs();
+  if(viewCtx.kind === 'one'){
+    const r = recs.find(x=>x.id === viewCtx.id);
+    if(!r) return;
+    $('txtHead').textContent = r.title;
+    $('txtBox').value = recText(r);
+    viewCtx.filename = `pace_${fileStamp(r.ts)}_${+r.d.toFixed(3)}km.txt`;
+  } else {
+    const sorted = recs.sort((a,b)=>b.ts - a.ts);
+    $('txtHead').textContent = t.exportAllTitle;
+    $('txtBox').value = sorted.map(recText).join('\n\n' + '='.repeat(28) + '\n\n');
+    viewCtx.filename = `pace_records_${fileStamp(Date.now()).slice(0,10)}.txt`;
+  }
+}
+$('exportAllBtn').addEventListener('click', ()=>openText({kind:'all'}));
+async function copyText(text){
+  try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); return true; } }catch(e){}
+  try{ const box = $('txtBox'); box.focus(); box.select(); const ok = document.execCommand('copy'); box.blur(); return ok; }
+  catch(e){ return false; }
+}
+$('copyBtn').addEventListener('click', async ()=>{
+  const ok = await copyText($('txtBox').value);
+  toast(ok ? I18N[currentLang].tCopied : I18N[currentLang].tCopyFail);
+});
+$('dlBtn').addEventListener('click', ()=>{
+  try{
+    const blob = new Blob([$('txtBox').value], {type:'text/plain;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = (viewCtx && viewCtx.filename) || 'pace.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 3000);
+    toast(I18N[currentLang].tDl);
+  }catch(e){ toast(I18N[currentLang].tCopyFail); }
+});
+
+// --- history: Android back closes dialog, then steps back one page
+window.addEventListener('popstate', e=>{
+  if(skipPop){ skipPop = false; return; }
+  if(modalOpen){ modalOpen = false; $('saveModal').hidden = true; return; }
+  showPage((e.state && e.state.p) || 1, true);
+});
 
 // Input hygiene: no negatives, respect max (minutes/seconds <= 59). Capture phase = runs before calc handlers.
 document.addEventListener('input', e=>{
@@ -649,6 +972,7 @@ let kbTimer;
 document.addEventListener('focusin', e=>{
   const el = e.target;
   if(!el || !el.matches || !el.matches('input')) return;
+  if(el.closest && el.closest('.modal')) return;
   clearTimeout(kbTimer);
   document.body.classList.add('kb');
   setTimeout(()=>{
