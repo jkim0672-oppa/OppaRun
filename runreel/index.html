@@ -62,6 +62,17 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 .sum{align-items:flex-start;text-align:left;padding:18px}
 .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4facfe,#a18cff)}
 .row3{display:flex;gap:8px}.row3 .tb{flex:1;font-size:12px}.row3 .tb:disabled{opacity:.4}
+/* dialog */
+.mo{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(6,10,22,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:mf .18s ease}
+.mc{width:100%;max-width:360px;padding:26px 22px 20px;border-radius:28px;text-align:center;background:linear-gradient(165deg,#1d3557,#2b1d6b);border:1.5px solid rgba(255,255,255,.16);box-shadow:0 20px 60px rgba(0,0,0,.5);animation:mp .2s ease}
+.mi{width:56px;height:56px;margin:0 auto 14px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(161,140,255,.2);color:#cdbfff}
+.mi.dg{background:rgba(255,77,109,.18);color:#ff7b92}
+.mc h3{font-size:20px;font-weight:800;letter-spacing:-.3px}
+.mc p{font-size:14px;line-height:1.45;margin-top:8px}
+.mf{margin-top:14px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,.28);font-size:13px;color:#cfd8ea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mb{display:flex;gap:10px;margin-top:20px}.mb button{flex:1;height:48px;border-radius:24px;font-size:16px;font-weight:700}
+.go.dg{background:linear-gradient(90deg,#ff6b81,#ff4d6d)}
+@keyframes mf{from{opacity:0}}@keyframes mp{from{opacity:0;transform:scale(.94) translateY(8px)}}
 </style></head><body>
 
 <section id="home" class="scr on"><div class="wrap">
@@ -76,7 +87,7 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 </div></section>
 
 <section id="edit" class="scr">
- <div class="hd"><button class="tb" id="bBack" data-ko="홈">Home</button><div class="t" data-ko="편집">Edit</div><button class="tb" id="bUn" data-ko="되돌리기">Undo</button><button class="go" id="bEx" data-ko="내보내기">Export</button></div>
+ <div class="hd"><button class="tb" id="bBack" data-ko="홈">Home</button><button class="tb" id="bClips" data-ko="내 영상">My clips</button><div class="t"></div><button class="tb" id="bUn" data-ko="되돌리기">Undo</button><button class="go" id="bEx" data-ko="내보내기">Export</button></div>
  <div class="stage" id="st"><video id="v" playsinline></video></div>
  <div class="ctl"><button id="pp" data-ko="재생">Play</button><button class="tb" id="vzo" data-ko="축소">Zoom out</button><button class="tb" id="vr">Reset 100%</button><button class="tb" id="vzi" data-ko="확대">Zoom in</button></div>
  <input type="range" id="sc" min="0" max="1000" value="0">
@@ -109,7 +120,7 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 </section>
 
 <section id="lib" class="scr">
- <div class="hd"><button class="tb" data-go="home" data-ko="홈">Home</button><div class="t" data-ko="내 영상">My clips</div><button class="go" id="bLibUp" data-ko="불러오기">Upload</button></div>
+ <div class="hd"><button class="tb" id="bLibBack" data-go="home" data-ko="홈">Home</button><div class="t" data-ko="내 영상">My clips</div><button class="go" id="bLibUp" data-ko="불러오기">Upload</button></div>
  <div class="pg" id="ll"></div>
 </section>
 
@@ -126,18 +137,19 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 </section>
 
 <input id="fi" type="file" accept="video/*" hidden>
+<div class="mo" id="mo" hidden><div class="mc" role="dialog" aria-modal="true"><div class="mi" id="moI"></div><h3 id="moT"></h3><p class="muted" id="moM"></p><div class="mf" id="moF" hidden></div><div class="mb"><button class="tb" id="moN"></button><button class="go" id="moY"></button></div></div></div>
 <div id="toast"></div>
 
 <script>
 const KO=(navigator.language||'').startsWith('ko'),$=s=>document.querySelector(s),T=(e,k)=>KO?k:e;
 if(KO)document.querySelectorAll('[data-ko]').forEach(e=>e.textContent=e.dataset.ko);
-let srcs=[],clips=[],undo=[],t=0,cur=0,playing=false,pp=10,fresh=true;
+let srcs=[],clips=[],undo=[],t=0,cur=0,playing=false,pp=10,fresh=true,libFromEdit=false,askOpen=false;
 const v=$('#v'),fi=$('#fi'),rs=$('#rs'),re=$('#re');
 const fmt=s=>{s=Math.max(0,s);return String(Math.floor(s/60)).padStart(2,'0')+':'+(s%60).toFixed(1).padStart(4,'0')};
 const dur=c=>(c.out-c.in)/c.speed,total=()=>clips.reduce((a,c)=>a+dur(c),0);
 const offs=()=>{let o=0;return clips.map(c=>{const r=o;o+=dur(c);return r})};
 const pushU=()=>{if(clips.length){undo.push(JSON.stringify(clips));if(undo.length>30)undo.shift()}};
-const show=id=>document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('on',e.id===id));
+const show=id=>{if(id!=='lib')libFromEdit=false;document.querySelectorAll('.scr').forEach(e=>e.classList.toggle('on',e.id===id))};
 function toast(m){const e=$('#toast');e.textContent=m;e.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>e.classList.remove('on'),2200)}
 
 /* load videos */
@@ -227,14 +239,15 @@ $('#vzi').onclick=()=>vzoom(1.4);$('#vzo').onclick=()=>vzoom(1/1.4);$('#vr').onc
 const ro={mode:'screen',q:'1080p',stab:'on',mic:'on',xr:'orig'};
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const PREV={rec:'home',lib:'home',exp:'edit',edit:'home'};
-function go(id){if(id==='edit'&&!clips.length)id='home';show(id);if(id==='lib')renderLib();if(id==='exp')renderExp();if(id==='rec')optUI()}
-window.handleAndroidBack=()=>{const id=document.querySelector('.scr.on').id;if(id==='home')return false;if(id==='edit')pause();go(PREV[id]);return true}; /* Kotlin: call from onBackPressed */
+function go(id){if(id==='edit'&&!clips.length)id='home';if(id!=='lib')libFromEdit=false;show(id);if(id==='lib')renderLib();if(id==='exp')renderExp();if(id==='rec')optUI()}
+window.handleAndroidBack=()=>{if(askOpen){$('#moN').click();return true}const id=document.querySelector('.scr.on').id;if(id==='home')return false;if(id==='edit')pause();go(id==='lib'&&libFromEdit?'edit':PREV[id]);return true}; /* Kotlin: call from onBackPressed */
 function optUI(){const l={on:T('On','켜짐'),off:T('Off','꺼짐'),orig:T('Original','원본')};
  document.querySelectorAll('.opt[data-k]').forEach(b=>b.querySelector('b').textContent=l[ro[b.dataset.k]]||ro[b.dataset.k]);
  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===ro.mode));
  $('#rowStab').hidden=ro.mode!=='selfie';
  $('#mn').textContent={screen:T('Records your phone screen, such as the running app.','러닝앱 같은 폰 화면을 녹화해요.'),selfie:T('Records you with the camera while you run.','달리는 나를 카메라로 녹화해요.'),both:T('Screen recording with your face in a small window.','화면 녹화 위에 내 얼굴을 작은 창으로 넣어요.')}[ro.mode]}
 function renderLib(){const l=$('#ll');let nc=[];
+ const lb=$('#bLibBack');lb.textContent=libFromEdit?T('Back to edit','편집으로'):T('Home','홈');lb.dataset.go=libFromEdit?'edit':'home';
  try{if(window.Android&&Android.listClips)nc=JSON.parse(Android.listClips())}catch(e){}
  const it=[...nc.map(x=>({u:x.u,n:x.n,i:x.i,nat:true})),...srcs.filter(x=>!x.u.startsWith('file:')&&!nc.some(y=>y.u===x.u)).map(x=>({u:x.u,n:x.n,i:fmt(x.d)}))];
  const hint=nc.length?`<p class="muted note">${T('Long-press a video to delete it','영상을 길게 누르면 삭제할 수 있어요')}</p>`:'';
@@ -243,8 +256,19 @@ function renderLib(){const l=$('#ll');let nc=[];
   b.onpointerdown=()=>{lp=false;stop();if(x.nat)tm=setTimeout(()=>{lp=true;askDel(x)},600)};
   b.onpointerup=b.onpointerleave=b.onpointercancel=stop;
   b.oncontextmenu=e=>e.preventDefault();
-  b.onclick=()=>{if(lp){lp=false;return}openList([{u:x.u,n:x.n}],true)}})}
-function askDel(x){if(window.Android&&Android.deleteClip)Android.deleteClip(x.n);else toast(T('Delete works in the Android app','삭제는 안드로이드 앱에서 작동해요'))}
+  b.onclick=()=>{if(lp){lp=false;return}const open=()=>openList([{u:x.u,n:x.n}],true);
+   if(libFromEdit&&clips.length)ask({title:T('Open another video?','다른 영상을 열까요?'),msg:T('Your current edit will be discarded.','지금 편집 중인 내용은 사라져요.'),file:x.n,ok:T('Open','열기'),onOk:open});else open()}})}
+const ICO_DEL='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
+ ICO_Q='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>';
+function ask(o){const m=$('#mo'),y=$('#moY'),n=$('#moN'),f=$('#moF');
+ $('#moT').textContent=o.title;$('#moM').textContent=o.msg;f.textContent=o.file||'';f.hidden=!o.file;
+ $('#moI').innerHTML=o.danger?ICO_DEL:ICO_Q;$('#moI').className='mi'+(o.danger?' dg':'');
+ y.textContent=o.ok;y.className=o.danger?'go dg':'go';n.textContent=T('Cancel','취소');
+ const close=()=>{m.hidden=true;askOpen=false};
+ n.onclick=close;m.onclick=e=>{if(e.target===m)close()};y.onclick=()=>{close();o.onOk&&o.onOk()};
+ m.hidden=false;askOpen=true}
+function askDel(x){ask({danger:1,title:T('Delete this video?','이 영상을 삭제할까요?'),msg:T('It will be removed from your phone. This cannot be undone.','폰에서 완전히 지워져요. 되돌릴 수 없어요.'),file:x.n,ok:T('Delete','삭제'),
+ onOk:()=>{if(window.Android&&Android.deleteClip)Android.deleteClip(x.n);else toast(T('Delete works in the Android app','삭제는 안드로이드 앱에서 작동해요'))}})}
 window.clipDeleted=()=>{renderLib();toast(T('Deleted','삭제했어요'))}; /* Kotlin: call after a clip file is deleted */
 function renderExp(){const n=clips.length;$('#xs').textContent=n+T(n===1?' clip':' clips',' 클립')+' · '+fmt(total());
  $('#xp').textContent=T('Trims and speed changes are applied.','자른 구간과 속도가 반영돼요.')}
@@ -258,13 +282,14 @@ document.querySelectorAll('.row3 .tb').forEach(b=>b.onclick=()=>{if(window.Andro
 let recOn=false;
 window.recState=on=>{recOn=!!on;$('#bStart').textContent=recOn?T('Stop recording','녹화 중지'):T('Start recording','녹화 시작')}; /* Kotlin: recording on/off */
 $('#bStart').onclick=()=>{if(!(window.Android&&Android.startRecording))return toast(T('Recording works in the Android app','녹화는 안드로이드 앱에서 작동해요'));if(recOn)Android.stopRecording();else Android.startRecording(JSON.stringify(ro))};
-$('#bLibUp').onclick=()=>pick(true,true);
+$('#bLibUp').onclick=()=>{if(libFromEdit&&clips.length)ask({title:T('Open another video?','다른 영상을 열까요?'),msg:T('Your current edit will be discarded.','지금 편집 중인 내용은 사라져요.'),ok:T('Continue','계속'),onOk:()=>pick(true,true)});else pick(true,true)};
 $('#bXgo').onclick=()=>exp();
 
 /* wiring */
 $('#bRec').onclick=()=>go('rec');
 $('#bEdit').onclick=()=>go('lib');$('#bMerge').onclick=()=>pick(true,true);$('#bUp').onclick=()=>pick(true,true);
 $('#bBack').onclick=()=>{pause();show('home')};
+$('#bClips').onclick=()=>{pause();libFromEdit=true;go('lib')};
 const tog=()=>playing?pause():play();$('#pp').onclick=tog;stg.onclick=()=>{if(!moved)tog()};
 $('#bSp').onclick=split;$('#bDl').onclick=del;$('#bL').onclick=()=>mv(-1);$('#bR').onclick=()=>mv(1);$('#bAd').onclick=()=>pick(true,false);
 $('#bHm').onclick=()=>seek(0);$('#bUn').onclick=undoF;$('#bEx').onclick=()=>{pause();go('exp')};$('#zi').onclick=()=>zoom(1.6);$('#zo').onclick=()=>zoom(1/1.6);
