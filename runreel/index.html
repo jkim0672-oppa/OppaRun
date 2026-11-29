@@ -57,7 +57,7 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 .opt{display:flex;justify-content:space-between;align-items:center;height:52px;padding:0 16px;border-radius:14px;background:rgba(255,255,255,.09);font-size:15px}
 .opt b{font-weight:600;color:#a9c7ff}
 .go.wide{width:100%;height:52px;font-size:17px;margin-top:6px}
-.item{display:flex;justify-content:space-between;gap:10px;padding:16px;border-radius:14px;background:rgba(255,255,255,.09);text-align:left;font-size:15px}
+.item{display:flex;justify-content:space-between;gap:10px;padding:16px;border-radius:14px;background:rgba(255,255,255,.09);text-align:left;font-size:15px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.item b{font-weight:400;color:#9fb0cc;font-variant-numeric:tabular-nums}
 .sum{align-items:flex-start;text-align:left;padding:18px}
 .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4facfe,#a18cff)}
@@ -236,9 +236,16 @@ function optUI(){const l={on:T('On','켜짐'),off:T('Off','꺼짐'),orig:T('Orig
  $('#mn').textContent={screen:T('Records your phone screen, such as the running app.','러닝앱 같은 폰 화면을 녹화해요.'),selfie:T('Records you with the camera while you run.','달리는 나를 카메라로 녹화해요.'),both:T('Screen recording with your face in a small window.','화면 녹화 위에 내 얼굴을 작은 창으로 넣어요.')}[ro.mode]}
 function renderLib(){const l=$('#ll');let nc=[];
  try{if(window.Android&&Android.listClips)nc=JSON.parse(Android.listClips())}catch(e){}
- const it=[...nc.map(x=>({u:x.u,n:x.n,i:x.i})),...srcs.filter(x=>!nc.some(y=>y.u===x.u)).map(x=>({u:x.u,n:x.n,i:fmt(x.d)}))];
- l.innerHTML=it.length?it.map((x,k)=>`<button class="item" data-i="${k}"><span>${esc(x.n||'video')}</span><b>${esc(x.i)}</b></button>`).join(''):`<p class="muted note">${T('No videos yet. Record one, or upload from your phone.','아직 영상이 없어요. 녹화하거나 폰에서 불러오세요.')}</p>`;
- l.querySelectorAll('.item').forEach(b=>b.onclick=()=>{const x=it[+b.dataset.i];openList([{u:x.u,n:x.n}],true)})}
+ const it=[...nc.map(x=>({u:x.u,n:x.n,i:x.i,nat:true})),...srcs.filter(x=>!x.u.startsWith('file:')&&!nc.some(y=>y.u===x.u)).map(x=>({u:x.u,n:x.n,i:fmt(x.d)}))];
+ const hint=nc.length?`<p class="muted note">${T('Long-press a video to delete it','영상을 길게 누르면 삭제할 수 있어요')}</p>`:'';
+ l.innerHTML=it.length?hint+it.map((x,k)=>`<button class="item" data-i="${k}"><span>${esc(x.n||'video')}</span><b>${esc(x.i)}</b></button>`).join(''):`<p class="muted note">${T('No videos yet. Record one, or upload from your phone.','아직 영상이 없어요. 녹화하거나 폰에서 불러오세요.')}</p>`;
+ l.querySelectorAll('.item').forEach(b=>{const x=it[+b.dataset.i];let tm=0,lp=false;const stop=()=>clearTimeout(tm);
+  b.onpointerdown=()=>{lp=false;stop();if(x.nat)tm=setTimeout(()=>{lp=true;askDel(x)},600)};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=stop;
+  b.oncontextmenu=e=>e.preventDefault();
+  b.onclick=()=>{if(lp){lp=false;return}openList([{u:x.u,n:x.n}],true)}})}
+function askDel(x){if(window.Android&&Android.deleteClip)Android.deleteClip(x.n);else toast(T('Delete works in the Android app','삭제는 안드로이드 앱에서 작동해요'))}
+window.clipDeleted=()=>{renderLib();toast(T('Deleted','삭제했어요'))}; /* Kotlin: call after a clip file is deleted */
 function renderExp(){const n=clips.length;$('#xs').textContent=n+T(n===1?' clip':' clips',' 클립')+' · '+fmt(total());
  $('#xp').textContent=T('Trims and speed changes are applied.','자른 구간과 속도가 반영돼요.')}
 window.exportProgress=p=>{$('#xb').style.width=Math.round(p*100)+'%';$('#xt').textContent=T('Exporting ','내보내는 중 ')+Math.round(p*100)+'%'};
