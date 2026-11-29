@@ -82,7 +82,6 @@
   }
   .lang-toggle button.active{background:var(--accent); color:var(--ink);}
   .page[hidden]{display:none;}
-  body.kb{padding-bottom:70vh;}
   .act-btn{padding:11px 14px; border-radius:12px; border:1px solid #3a4656; background:transparent; color:var(--text); font-size:14px; font-weight:700; font-family:inherit; -webkit-tap-highlight-color:transparent; transition:background .12s, border-color .12s, color .12s;}
   .act-btn:active,.act-btn.confirm{background:var(--accent); border-color:var(--accent); color:var(--ink);}
   .c-violet{--rgb:182,156,255;} .c-green{--rgb:95,224,160;} .c-orange{--rgb:255,160,92;}
@@ -979,24 +978,34 @@ document.addEventListener('input', e=>{
 }, true);
 
 // Keyboard: keep the focused box visible above the on-screen keyboard.
+// Extra bottom space is added only as far as needed to lift that box, and removed again afterwards.
+const BASE_PAD = 60;
 let kbTimer;
+function setKbPad(px){ document.body.style.paddingBottom = (BASE_PAD + Math.max(0, Math.round(px))) + 'px'; }
 document.addEventListener('focusin', e=>{
   const el = e.target;
   if(!el || !el.matches || !el.matches('input')) return;
   if(el.closest && el.closest('.modal')) return;
   clearTimeout(kbTimer);
-  document.body.classList.add('kb');
   setTimeout(()=>{
-    const top = el.getBoundingClientRect().top + window.pageYOffset - window.innerHeight * 0.25;
-    window.scrollTo({top: Math.max(0, top), behavior: 'smooth'});
+    setKbPad(0);
+    const want = Math.max(0, el.getBoundingClientRect().top + window.pageYOffset - window.innerHeight * 0.25);
+    const maxTop = document.documentElement.scrollHeight - window.innerHeight;
+    setKbPad(want - maxTop);
+    window.scrollTo({top: want, behavior: 'smooth'});
   }, 320);
 });
 document.addEventListener('focusout', ()=>{
   kbTimer = setTimeout(()=>{
     const a = document.activeElement;
-    if(!a || !a.matches || !a.matches('input')) document.body.classList.remove('kb');
+    if(!a || !a.matches || !a.matches('input')) setKbPad(0);
   }, 200);
 });
+// Android WebView keeps focus after the keyboard is dismissed; a tap elsewhere releases it (taps only, not scrolling).
+document.addEventListener('click', e=>{
+  const a = document.activeElement;
+  if(a && a.matches && a.matches('input') && !(e.target.closest && e.target.closest('input, label'))) a.blur();
+}, true);
 document.addEventListener('keydown', e=>{
   if(e.key === 'Enter' && e.target.matches && e.target.matches('input')) e.target.blur();
 });
