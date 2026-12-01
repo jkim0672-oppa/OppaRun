@@ -200,16 +200,17 @@ function render(){ui.c=cur;const o=offs();$('#bl').style.width=total()*pp+'px';
  document.querySelectorAll('.chips button').forEach(b=>b.classList.toggle('on',+b.dataset.s===c.speed))}
 
 /* running data (JennyRun CSV) */
-let rd=null; /* {a:[[ms,distKm,hr,zone,paceSec,cadSpm,speedKmh,tSec]],off:seconds} */
+let rd=null; /* {a:[[ms,distKm,hr,zone,paceSec,cadSpm,speedKmh,tSec,stepInstM]],off:seconds} */
 const ZC=['#fff','#9AA9C4','#4FC3F7','#66BB6A','#FFB74D','#FF5252'];
 const t0Of=n=>{const m=/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/.exec(n||'');return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime():0};
 const vt0=n=>t0Of(n)||(rd?rd.a[0][0]:0); /* name has no time: assume video starts with the log */
 function parseRd(txt){const L=txt.trim().split(/\r?\n/),H=L[0].replace(/^\uFEFF/,'').split(',').map(s=>s.trim()),ix=n=>H.indexOf(n);
- const it=ix('timestamp'),id=ix('dist_km'),ih=ix('hr_bpm'),iz=ix('hr_zone'),ic=ix('cadence_spm'),isp=ix('speed_kmh'),its=ix('t_sec');if(it<0||id<0)return null;const a=[];
- for(let i=1;i<L.length;i++){const r=L[i].split(','),ms=Date.parse(r[it]);if(!isNaN(ms)&&!isNaN(+r[id]))a.push([ms,+r[id],ih<0?0:+r[ih]||0,iz<0?0:parseInt(String(r[iz]).replace(/\D/g,''))||0,0,ic<0?0:Math.round(+r[ic])||0,isp<0?0:+r[isp]||0,its<0||r[its]===''||isNaN(+r[its])?-1:Math.round(+r[its])])}
+ const it=ix('timestamp'),id=ix('dist_km'),ih=ix('hr_bpm'),iz=ix('hr_zone'),ic=ix('cadence_spm'),isp=ix('speed_kmh'),its=ix('t_sec'),isl=ix('step_length_instant_m');if(it<0||id<0)return null;const a=[];
+ for(let i=1;i<L.length;i++){const r=L[i].split(','),ms=Date.parse(r[it]);if(!isNaN(ms)&&!isNaN(+r[id]))a.push([ms,+r[id],ih<0?0:+r[ih]||0,iz<0?0:parseInt(String(r[iz]).replace(/\D/g,''))||0,0,ic<0?0:Math.round(+r[ic])||0,isp<0?0:+r[isp]||0,its<0||r[its]===''||isNaN(+r[its])?-1:Math.round(+r[its]),isl<0?0:+r[isl]||0])}
  if(a.length<10)return null;
- const hasSp=isp>=0&&a.some(x=>x[6]>0);
- a.forEach((x,i)=>{if(hasSp){let s=0,n=0;for(let j=Math.max(0,i-5);j<=Math.min(a.length-1,i+5);j++)if(a[j][6]>.5){s+=a[j][6];n++}x[4]=n?Math.round(3600/(s/n)):0}
+ /* pace source per row: cadence x instant step length (what the app shows, smooth); while that is still warming up (<=0.31 m) use CSV speed_kmh; no such columns -> distance window */
+ const V=a.map(x=>x[5]>0&&x[8]>.31?x[5]*x[8]*.06:(x[6]>.5?x[6]:0)),hasV=V.some(v=>v>.5);
+ a.forEach((x,i)=>{if(hasV){let t=0,n=0;for(let j=Math.max(0,i-5);j<=Math.min(a.length-1,i+5);j++)if(V[j]>.5){t+=V[j];n++}x[4]=n?Math.round(3600/(t/n)):0}
   else{const p=a[Math.max(0,i-7)],q=a[Math.min(a.length-1,i+7)],dd=q[1]-p[1];x[4]=dd>.004?Math.round((q[0]-p[0])/1000/dd):0}});return a}
 function rdAt(ep){const a=rd.a;if(ep<a[0][0]-1500||ep>a[a.length-1][0]+1500)return null;let lo=0,hi=a.length-1;
  while(lo<hi){const m=(lo+hi)>>1;if(a[m][0]<ep)lo=m+1;else hi=m}if(lo>0&&ep-a[lo-1][0]<a[lo][0]-ep)lo--;return a[lo]}
