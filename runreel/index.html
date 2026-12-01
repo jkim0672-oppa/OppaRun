@@ -200,13 +200,13 @@ function render(){ui.c=cur;const o=offs();$('#bl').style.width=total()*pp+'px';
  document.querySelectorAll('.chips button').forEach(b=>b.classList.toggle('on',+b.dataset.s===c.speed))}
 
 /* running data (JennyRun CSV) */
-let rd=null; /* {a:[[ms,distKm,hr,zone,paceSec,cadSpm,speedKmh]],off:seconds} */
+let rd=null; /* {a:[[ms,distKm,hr,zone,paceSec,cadSpm,speedKmh,tSec]],off:seconds} */
 const ZC=['#fff','#9AA9C4','#4FC3F7','#66BB6A','#FFB74D','#FF5252'];
 const t0Of=n=>{const m=/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/.exec(n||'');return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime():0};
 const vt0=n=>t0Of(n)||(rd?rd.a[0][0]:0); /* name has no time: assume video starts with the log */
 function parseRd(txt){const L=txt.trim().split(/\r?\n/),H=L[0].replace(/^\uFEFF/,'').split(',').map(s=>s.trim()),ix=n=>H.indexOf(n);
- const it=ix('timestamp'),id=ix('dist_km'),ih=ix('hr_bpm'),iz=ix('hr_zone'),ic=ix('cadence_spm'),isp=ix('speed_kmh');if(it<0||id<0)return null;const a=[];
- for(let i=1;i<L.length;i++){const r=L[i].split(','),ms=Date.parse(r[it]);if(!isNaN(ms)&&!isNaN(+r[id]))a.push([ms,+r[id],ih<0?0:+r[ih]||0,iz<0?0:parseInt(String(r[iz]).replace(/\D/g,''))||0,0,ic<0?0:Math.round(+r[ic])||0,isp<0?0:+r[isp]||0])}
+ const it=ix('timestamp'),id=ix('dist_km'),ih=ix('hr_bpm'),iz=ix('hr_zone'),ic=ix('cadence_spm'),isp=ix('speed_kmh'),its=ix('t_sec');if(it<0||id<0)return null;const a=[];
+ for(let i=1;i<L.length;i++){const r=L[i].split(','),ms=Date.parse(r[it]);if(!isNaN(ms)&&!isNaN(+r[id]))a.push([ms,+r[id],ih<0?0:+r[ih]||0,iz<0?0:parseInt(String(r[iz]).replace(/\D/g,''))||0,0,ic<0?0:Math.round(+r[ic])||0,isp<0?0:+r[isp]||0,its<0||r[its]===''||isNaN(+r[its])?-1:Math.round(+r[its])])}
  if(a.length<10)return null;
  const hasSp=isp>=0&&a.some(x=>x[6]>0);
  a.forEach((x,i)=>{if(hasSp){let s=0,n=0;for(let j=Math.max(0,i-5);j<=Math.min(a.length-1,i+5);j++)if(a[j][6]>.5){s+=a[j][6];n++}x[4]=n?Math.round(3600/(s/n)):0}
@@ -215,7 +215,7 @@ function rdAt(ep){const a=rd.a;if(ep<a[0][0]-1500||ep>a[a.length-1][0]+1500)retu
  while(lo<hi){const m=(lo+hi)>>1;if(a[m][0]<ep)lo=m+1;else hi=m}if(lo>0&&ep-a[lo-1][0]<a[lo][0]-ep)lo--;return a[lo]}
 function hud(){const el=$('#rd');$('#rdB').hidden=!!rd;if(!rd){el.hidden=true;$('#rdO').hidden=true;return}el.hidden=false;
  const c=clips[cur];if(!c)return;const t0=vt0(srcs[c.s].n),ep=t0+(c.in+(t-offs()[cur])*c.speed)*1000+rd.off*1000,r=t0?rdAt(ep):null;
- const sec=r?Math.max(0,Math.round((r[0]-rd.a[0][0])/1000)):0,p=r?r[4]:0,h=$('#rdh');
+ const sec=r?(r[7]>=0?r[7]:Math.max(0,Math.round((r[0]-rd.a[0][0])/1000))):0,p=r?r[4]:0,h=$('#rdh');
  $('#rdp').textContent=p>0&&p<1800?Math.floor(p/60)+"'"+String(p%60).padStart(2,'0'):'--';$('#rdd').textContent=r?r[1].toFixed(2):'--';$('#rdc').textContent=r&&r[5]>0?r[5]:'--';
  h.textContent=r&&r[2]?r[2]:'--';h.style.color=ZC[r?r[3]:0]||'#fff';$('#rdt').textContent=r?Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):'--'}
 function rdUi(){$('#rdS').textContent=T('Sync ','시간 맞춤 ')+(rd.off>0?'+':'')+rd.off+'s'}
@@ -245,7 +245,7 @@ re.oninput=()=>{const c=clips[cur];c.out=Math.max(+re.value,c.in+.2);trimmed(c.o
 function zoom(f){pp=Math.min(200,Math.max(.05,pp*f));render();ui()}
 function exp(){if(!clips.length)return;
  const edl=JSON.stringify({res:ro.xr,clips:clips.map(c=>({uri:srcs[c.s].u,name:srcs[c.s].n,size:srcs[c.s].z||0,start:c.in,end:c.out,speed:c.speed,t0:vt0(srcs[c.s].n)})),
-  stats:rd?{off:Math.round(rd.off*1000),ms:rd.a.map(x=>x[0]),d:rd.a.map(x=>x[1]),hr:rd.a.map(x=>x[2]),z:rd.a.map(x=>x[3]),pace:rd.a.map(x=>x[4]),cad:rd.a.map(x=>x[5])}:undefined});
+  stats:rd?{off:Math.round(rd.off*1000),ms:rd.a.map(x=>x[0]),d:rd.a.map(x=>x[1]),hr:rd.a.map(x=>x[2]),z:rd.a.map(x=>x[3]),pace:rd.a.map(x=>x[4]),cad:rd.a.map(x=>x[5]),ts:rd.a.map(x=>x[7])}:undefined});
  if(window.Android&&Android.exportVideo){$('#xt').textContent=T('Starting...','시작하는 중...');$('#xb').style.width='0%';document.querySelectorAll('.row3 .tb').forEach(b=>b.disabled=true);Android.exportVideo(edl)}
  else toast(T('Export is connected in the Kotlin step','내보내기는 Kotlin 단계에서 연결돼요'))}
 
