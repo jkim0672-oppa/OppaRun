@@ -62,6 +62,10 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 .sum{align-items:flex-start;text-align:left;padding:18px}
 .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4facfe,#a18cff)}
 .row3{display:flex;gap:8px}.row3 .tb{flex:1;font-size:12px}.row3 .tb:disabled{opacity:.4}
+.rdb{position:absolute;left:8px;top:8px;height:32px;padding:0 12px;border-radius:16px;background:rgba(0,0,0,.55);font-size:13px;color:#fff}
+.rd{position:absolute;left:8px;right:8px;bottom:8px;display:flex;justify-content:space-around;padding:8px 4px;border-radius:14px;background:rgba(0,0,0,.55);text-align:center}
+.rd b{display:block;font-size:20px;font-weight:800}.rd i{display:block;font-style:normal;font-size:10px;color:#b8c4dc}
+.rdo{position:absolute;left:8px;right:8px;bottom:70px;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:14px;background:rgba(10,16,32,.88);font-size:13px}.rdo span{flex:1;white-space:nowrap}.rdo button{height:32px;padding:0 9px;border-radius:10px;background:rgba(255,255,255,.12);font-size:13px}
 /* dialog */
 .mo{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(6,10,22,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:mf .18s ease}
 .mc{width:100%;max-width:360px;padding:26px 22px 20px;border-radius:28px;text-align:center;background:linear-gradient(165deg,#1d3557,#2b1d6b);border:1.5px solid rgba(255,255,255,.16);box-shadow:0 20px 60px rgba(0,0,0,.5);animation:mp .2s ease}
@@ -88,7 +92,7 @@ video{max-width:100%;max-height:100%;will-change:transform;pointer-events:none}
 
 <section id="edit" class="scr">
  <div class="hd"><button class="tb" id="bBack" data-ko="홈">Home</button><button class="tb" id="bClips" data-ko="내 영상">My clips</button><div class="t"></div><button class="tb" id="bUn" data-ko="되돌리기">Undo</button><button class="go" id="bEx" data-ko="내보내기">Export</button></div>
- <div class="stage" id="st"><video id="v" playsinline></video></div>
+ <div class="stage" id="st"><video id="v" playsinline></video><button class="rdb" id="rdB" data-ko="러닝 데이터">Run data</button><div class="rd" id="rd" hidden><div><b id="rdp">--</b><i>PACE /km</i></div><div><b id="rdd">--</b><i>KM</i></div><div><b id="rdh">--</b><i>BPM</i></div><div><b id="rdt">--</b><i>TIME</i></div></div><div class="rdo" id="rdO" hidden><span id="rdS"></span><button data-d="-10">-10</button><button data-d="-1">-1</button><button data-d="1">+1</button><button data-d="10">+10</button><button id="rdX" data-ko="끄기">Off</button></div></div>
  <div class="ctl"><button id="pp" data-ko="재생">Play</button><button class="tb" id="vzo" data-ko="축소">Zoom out</button><button class="tb" id="vr">Reset 100%</button><button class="tb" id="vzi" data-ko="확대">Zoom in</button></div>
  <input type="range" id="sc" min="0" max="1000" value="0">
  <div class="th"><div id="tm">00:00.0 / 00:00.0</div><button class="tb sm" id="bHm" data-ko="처음으로">To start</button><button class="tb sm" id="zo" data-ko="접기">Collapse</button><button class="tb sm" id="zi" data-ko="펼치기">Expand</button></div>
@@ -188,12 +192,38 @@ function tick(){if(!playing)return;const c=clips[cur];
 function ui(){$('#ph').style.transform=`translateX(${t*pp}px)`;$('#tm').textContent=fmt(t)+' / '+fmt(total());
  $('#sc').value=total()?t/total()*1000:0;
  const tl=$('#tl'),x=t*pp;if(x<tl.scrollLeft||x>tl.scrollLeft+tl.clientWidth-8)tl.scrollLeft=x-tl.clientWidth/2;
- if(ui.c!==cur)render()}
+ if(ui.c!==cur)render();hud()}
 function render(){ui.c=cur;const o=offs();$('#bl').style.width=total()*pp+'px';
  $('#bk').innerHTML=clips.map((c,i)=>`<div class="blk${i===cur?' sel':''}" style="left:${o[i]*pp}px;width:${Math.max(dur(c)*pp-2,2)}px;background:hsl(${c.s*60+210},55%,38%)">${i+1}${c.speed!==1?' · '+c.speed+'×':''}<br>${dur(c).toFixed(1)}s</div>`).join('');
  const c=clips[cur];if(!c)return;rs.max=re.max=srcs[c.s].d;rs.value=c.in;re.value=c.out;
  $('#ti').textContent=fmt(c.in);$('#to').textContent=fmt(c.out);
  document.querySelectorAll('.chips button').forEach(b=>b.classList.toggle('on',+b.dataset.s===c.speed))}
+
+/* running data (JennyRun CSV) */
+let rd=null; /* {a:[[ms,distKm,hr,zone,paceSec]],off:seconds} */
+const ZC=['#fff','#9AA9C4','#4FC3F7','#66BB6A','#FFB74D','#FF5252'];
+const t0Of=n=>{const m=/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/.exec(n||'');return m?new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6]).getTime():0};
+const vt0=n=>t0Of(n)||(rd?rd.a[0][0]:0); /* name has no time: assume video starts with the log */
+function parseRd(txt){const L=txt.trim().split(/\r?\n/),H=L[0].replace(/^\uFEFF/,'').split(',').map(s=>s.trim()),ix=n=>H.indexOf(n);
+ const it=ix('timestamp'),id=ix('dist_km'),ih=ix('hr_bpm'),iz=ix('hr_zone');if(it<0||id<0)return null;const a=[];
+ for(let i=1;i<L.length;i++){const r=L[i].split(','),ms=Date.parse(r[it]);if(!isNaN(ms)&&!isNaN(+r[id]))a.push([ms,+r[id],ih<0?0:+r[ih]||0,iz<0?0:parseInt(String(r[iz]).replace(/\D/g,''))||0,0])}
+ if(a.length<10)return null;
+ a.forEach((x,i)=>{const p=a[Math.max(0,i-7)],q=a[Math.min(a.length-1,i+7)],dd=q[1]-p[1];x[4]=dd>.004?Math.round((q[0]-p[0])/1000/dd):0});return a}
+function rdAt(ep){const a=rd.a;if(ep<a[0][0]-1500||ep>a[a.length-1][0]+1500)return null;let lo=0,hi=a.length-1;
+ while(lo<hi){const m=(lo+hi)>>1;if(a[m][0]<ep)lo=m+1;else hi=m}if(lo>0&&ep-a[lo-1][0]<a[lo][0]-ep)lo--;return a[lo]}
+function hud(){const el=$('#rd');$('#rdB').hidden=!!rd;if(!rd){el.hidden=true;$('#rdO').hidden=true;return}el.hidden=false;
+ const c=clips[cur];if(!c)return;const t0=vt0(srcs[c.s].n),ep=t0+(c.in+(t-offs()[cur])*c.speed)*1000+rd.off*1000,r=t0?rdAt(ep):null;
+ const sec=r?Math.max(0,Math.round((r[0]-rd.a[0][0])/1000)):0,p=r?r[4]:0,h=$('#rdh');
+ $('#rdp').textContent=p>0&&p<1800?Math.floor(p/60)+"'"+String(p%60).padStart(2,'0'):'--';$('#rdd').textContent=r?r[1].toFixed(2):'--';
+ h.textContent=r&&r[2]?r[2]:'--';h.style.color=ZC[r?r[3]:0]||'#fff';$('#rdt').textContent=r?Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):'--'}
+function rdUi(){$('#rdS').textContent=T('Sync ','시간 맞춤 ')+(rd.off>0?'+':'')+rd.off+'s'}
+const fr=document.createElement('input');fr.type='file';fr.accept='.csv,text/csv,text/comma-separated-values';
+['#rdB','#rd','#rdO'].forEach(s=>$(s).onpointerdown=e=>e.stopPropagation());
+$('#rdB').onclick=()=>{fr.value='';fr.click()};
+fr.onchange=async()=>{const f=fr.files[0];if(!f)return;const a=parseRd(await f.text());if(!a)return toast(T('Not a JennyRun log (CSV)','JennyRun 로그(CSV)가 아니에요'));
+ rd={a,off:0};rdUi();hud();const c=clips[cur];if(!c||!t0Of(srcs[c.s].n))toast(T('Video start time unknown. Adjust manually.','영상 시작 시각을 몰라요. 직접 맞춰 주세요.'))};
+$('#rd').onclick=()=>{$('#rdO').hidden=!$('#rdO').hidden};
+$('#rdO').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='rdX'){rd=null;hud();return}rd.off+=+b.dataset.d;rdUi();hud()};
 
 /* edit actions */
 function split(){const c=clips[cur];if(!c)return;const st=c.in+(t-offs()[cur])*c.speed;
@@ -212,7 +242,8 @@ rs.oninput=()=>{const c=clips[cur];c.in=Math.min(+rs.value,c.out-.2);trimmed(c.i
 re.oninput=()=>{const c=clips[cur];c.out=Math.max(+re.value,c.in+.2);trimmed(c.out-.1,c.out-.1)};
 function zoom(f){pp=Math.min(200,Math.max(.05,pp*f));render();ui()}
 function exp(){if(!clips.length)return;
- const edl=JSON.stringify({res:ro.xr,clips:clips.map(c=>({uri:srcs[c.s].u,name:srcs[c.s].n,size:srcs[c.s].z||0,start:c.in,end:c.out,speed:c.speed}))});
+ const edl=JSON.stringify({res:ro.xr,clips:clips.map(c=>({uri:srcs[c.s].u,name:srcs[c.s].n,size:srcs[c.s].z||0,start:c.in,end:c.out,speed:c.speed,t0:vt0(srcs[c.s].n)})),
+  stats:rd?{off:Math.round(rd.off*1000),ms:rd.a.map(x=>x[0]),d:rd.a.map(x=>x[1]),hr:rd.a.map(x=>x[2]),z:rd.a.map(x=>x[3]),pace:rd.a.map(x=>x[4])}:undefined});
  if(window.Android&&Android.exportVideo){$('#xt').textContent=T('Starting...','시작하는 중...');$('#xb').style.width='0%';document.querySelectorAll('.row3 .tb').forEach(b=>b.disabled=true);Android.exportVideo(edl)}
  else toast(T('Export is connected in the Kotlin step','내보내기는 Kotlin 단계에서 연결돼요'))}
 
