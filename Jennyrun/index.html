@@ -24987,9 +24987,13 @@ function buildPaceBarChartHtml(o) {
   const hasAlt = Math.max.apply(null, altS.map(Math.abs)) >= 1;
   const H = CH + (hasAlt ? GAP + EH : 0);
   const avail = o.availPx, pitch = Math.max(6, Math.min(16, avail / n)), W = Math.round(n * pitch * 10) / 10, scroll = W > avail + 1, bw = pitch * 0.74;
-  const hrRaw = o.lineVals || sp.map(x => (typeof x.avgHr === 'number' && x.avgHr > 0) ? x.avgHr : null), lineInv = !!o.lineInvert, lineMinR = o.lineMinR || 20, lineClr = o.lineColor || '#ff5c7a';
+  // [수정 2026-12-04] 케이던스/파워/심박 화면의 페이스 선: 막대에서 흐리게 제외된 구간(끝 자투리 등)은 선에서도 빼고, 점이 보일 만큼 구간이 적으면 3점 평균 없이 실제 구간 페이스를 그대로 그린다(자투리 값이 평균에 섞여 최고점이 옮겨지고 끝이 급락하던 문제).
+  // 원본: const hrRaw = o.lineVals || sp.map(...), lineInv = ..., lineMinR = ..., lineClr = ...; / const hr = hrRaw.map(3점 평균)
+  const hrAll = o.lineVals || sp.map(x => (typeof x.avgHr === 'number' && x.avgHr > 0) ? x.avgHr : null), lineInv = !!o.lineInvert, lineMinR = o.lineMinR || 20, lineClr = o.lineColor || '#ff5c7a';
+  const hrRaw = o.lineEx ? hrAll.map((v, i) => (o.lineEx.has(i) ? null : v)) : hrAll;
+  const dotsMode = !!o.lineDots && pitch >= 9;
   const hrN = hrRaw.filter(v => v != null).length;
-  const hr = hrRaw.map((v, i) => { if (v == null) return null; let a = 0, c = 0; for (let k = i - 1; k <= i + 1; k++) if (hrRaw[k] != null) { a += hrRaw[k]; c++; } return a / c; });
+  const hr = dotsMode ? hrRaw.slice() : hrRaw.map((v, i) => { if (v == null) return null; let a = 0, c = 0; for (let k = i - 1; k <= i + 1; k++) if (hrRaw[k] != null) { a += hrRaw[k]; c++; } return a / c; });
   let hrMin = 0, hrMax = 0, hrLo = 0, hrHi = 0;
   if (hrN >= 3) { const hv = hr.filter(v => v != null); hrMin = hrLo = Math.min.apply(null, hv); hrMax = hrHi = Math.max.apply(null, hv); if (hrHi - hrLo < lineMinR) { const c = (hrHi + hrLo) / 2; hrLo = c - lineMinR / 2; hrHi = c + lineMinR / 2; } }
   const kmOf = (i) => { const k = parseFloat(sp[i].km); return isFinite(k) ? k : null; };
@@ -25031,7 +25035,8 @@ function buildPaceBarChartHtml(o) {
   if (hrN >= 3) {
     let d = '';
     hr.forEach((v, i) => { if (v == null) return; d += ((d && hr[i - 1] != null) ? 'L' : 'M') + (i * pitch + pitch / 2).toFixed(1) + ' ' + (CH * 0.94 - (lineInv ? (hrHi - v) : (v - hrLo)) / (hrHi - hrLo) * CH * 0.84).toFixed(1); });
-    svg += '<path d="' + d + '" fill="none" stroke="' + lineClr + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    if (o.lineDots) svg += '<path d="' + d + '" fill="none" stroke="#111" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" opacity="0.55" vector-effect="non-scaling-stroke"/>';
+    svg += '<path d="' + d + '" fill="none" stroke="' + lineClr + '" stroke-width="' + (o.lineDots ? 2 : 1.8) + '" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
   }
   if (hasAlt) {
     const mid = CH + GAP + EH / 2;
@@ -25043,7 +25048,7 @@ function buildPaceBarChartHtml(o) {
   }
   svg += '</svg>';
   const pX = (x) => (x / W * 100).toFixed(2) + '%', pY = (y) => (y / H * 100).toFixed(2) + '%';
-  let hits = '', marks = '', lbl = '';
+  let hits = '', marks = '', lbl = '', pdots = '';
   const bx = [];
   for (let i = 0; i < n; i++) {
     const x = i * pitch + pitch / 2, v = vals[i], yT = okV(v) ? CH - barH(v) : CH;
@@ -25052,7 +25057,7 @@ function buildPaceBarChartHtml(o) {
     marks += '<div class="dgfs-dot" data-i="' + i + '" style="position:absolute;left:' + pX(i * pitch + (pitch - bw) / 2) + ';width:' + (bw / W * 100).toFixed(2) + '%;top:' + pY(yT) + ';height:' + ((CH - yT) / H * 100).toFixed(2) + '%;background:#FFD60A;box-shadow:0 0 0 1px #fff;"></div>';
     const r = o.rows[i];
     let t = (i + 1) + ' \u00b7 ' + r.dist + ' \u00b7 ' + r.time + ' \u00b7 ' + r.val;
-    if (hrRaw[i] != null) t += ' \u00b7 ' + (o.lineFmt ? o.lineFmt(hrRaw[i]) : Math.round(hrRaw[i]) + ' bpm');
+    if (hrAll[i] != null) t += ' \u00b7 ' + (o.lineFmt ? o.lineFmt(hrAll[i]) : Math.round(hrAll[i]) + ' bpm');
     if (hasAlt) t += ' \u00b7 ' + (alt[i] >= 0 ? '+' : '\u2212') + Math.abs(alt[i]).toFixed(1) + ' m';
     const fy = yT / H, xp = x / W;
     const ty = fy < 0.3 ? '' : 'translateY(-100%)';
@@ -25062,6 +25067,31 @@ function buildPaceBarChartHtml(o) {
     else { horiz = 'left:' + pX(x) + ';'; tx = 'translateX(-50%)'; }
     const tf = (tx || ty) ? ('transform:' + (tx + ' ' + ty).trim() + ';') : '';
     marks += '<div class="dgfs-tip" data-i="' + i + '" style="position:absolute;top:' + pY(yT) + ';' + horiz + (fy < 0.3 ? 'margin-top:10px;' : 'margin-top:-10px;') + tf + 'white-space:nowrap;font-size:var(--fs-xs);font-weight:900;line-height:1.2;padding:3px 8px;border-radius:6px;background:rgba(17,17,17,0.94);border:1px solid #FFD60A;color:#fff;">' + t + '</div>';
+  }
+  // [추가 2026-12-04] 선 위 점(구간이 적을 때) + 선에서 가장 위쪽 값(페이스 선=가장 빠른 값은 노란 점, 심박 선=가장 높은 값은 선 색 그대로, 점 아래)/가장 아래쪽 값(점 위) 작은 라벨. SVG가 preserveAspectRatio=none이라 점·글자는 HTML로 얹는다.
+  if (o.lineDots && hrN >= 3) {
+    const lyf = (v) => CH * 0.94 - (lineInv ? (hrHi - v) : (v - hrLo)) / (hrHi - hrLo) * CH * 0.84;
+    const better = (a, c) => lineInv ? a < c : a > c;
+    const hiClr = o.lineHiClr || lineClr;
+    let bI = -1, wI = -1;
+    hr.forEach((v, i) => { if (v == null) return; if (bI < 0 || better(v, hr[bI])) bI = i; if (wI < 0 || better(hr[wI], v)) wI = i; });
+    if (dotsMode) hr.forEach((v, i) => {
+      if (v == null) return;
+      const dsz = i === bI ? 9 : 7, hf = dsz / 2;
+      pdots += '<div style="position:absolute;left:' + pX(i * pitch + pitch / 2) + ';top:' + pY(lyf(v)) + ';width:' + dsz + 'px;height:' + dsz + 'px;margin:-' + hf + 'px 0 0 -' + hf + 'px;border-radius:50%;background:' + (i === bI ? hiClr : lineClr) + ';box-shadow:0 0 0 1.5px #111;"></div>';
+    });
+    const pill = (i, below) => {
+      const v = hr[i], x = i * pitch + pitch / 2, xp = x / W, clr = i === bI ? hiClr : lineClr;
+      let horiz, tx;
+      if (xp < 0.15) { horiz = 'left:' + pX(x) + ';margin-left:-8px;'; tx = ''; }
+      else if (xp > 0.85) { horiz = 'right:' + pX(W - x) + ';margin-right:-8px;'; tx = ''; }
+      else { horiz = 'left:' + pX(x) + ';'; tx = 'translateX(-50%)'; }
+      const ty = below ? '' : 'translateY(-100%)';
+      const tf = (tx || ty) ? ('transform:' + (tx + ' ' + ty).trim() + ';') : '';
+      return '<div style="position:absolute;top:' + pY(lyf(v)) + ';' + horiz + 'margin-top:' + (below ? '8px' : '-8px') + ';' + tf + 'white-space:nowrap;font-size:var(--fs-xs);font-weight:900;line-height:1.2;padding:1px 5px;border-radius:4px;background:rgba(17,17,17,0.88);color:' + clr + ';">' + (o.lineFmt ? o.lineFmt(v) : Math.round(v)) + '</div>';
+    };
+    if (bI >= 0) pdots += pill(bI, true);
+    if (wI >= 0 && wI !== bI) pdots += pill(wI, false);
   }
   if (bx.length && bestVal != null) {
     const cx = bx.reduce((a, c) => a + c, 0) / bx.length, ex = cx < 50 ? '0' : (cx > W - 60 ? '-100%' : '-50%');
@@ -25082,7 +25112,7 @@ function buildPaceBarChartHtml(o) {
   if (hrN >= 3) lg += '<span style="color:' + lineClr + ';">' + sw(lineClr) + (o.lineLabel || (ko ? '심박' : 'HR')) + ' ' + (o.lineRange ? o.lineRange(hrMin, hrMax) : Math.round(hrMin) + '\u2013' + Math.round(hrMax)) + '</span>';
   if (hasAlt) lg += '<span style="color:#80cbc4;">' + sw('#80cbc4') + (ko ? '고도 ' : 'ELEV ') + ((typeof o.asc === 'number' && typeof o.desc === 'number') ? ('+' + o.asc + ' / \u2212' + o.desc + ' m') : '') + '</span>';
   const body = '<div style="position:relative;margin-top:16px;width:' + (scroll ? W + 'px' : '100%') + ';height:' + H + 'px;">' + svg
-    + '<div style="position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;">' + hits + lbl + marks + '</div></div>'
+    + '<div style="position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;">' + hits + lbl + pdots + marks + '</div></div>'
     + '<div style="position:relative;height:34px;margin-top:4px;">' + ax + '</div>';
   const html = '<div style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-xs);font-weight:800;color:#aaa;">' + lg + '</div>'
     + (scroll ? '<div id="dgfs-scroller" style="overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;padding-bottom:2px;"><div style="width:' + W + 'px;">' + body + '</div></div>' : body);
@@ -25346,11 +25376,22 @@ if (svgWrapEl && _isBarMetric && _dgStyle === 'bar') {
     const _pf = (v) => { if (v == null || !isFinite(v)) return '--'; const sec = Math.round(v); let str = Math.floor(sec / 60) + "'" + String(sec % 60).padStart(2, '0') + '"'; if (this.currentUnit === 'mile') str = this.convertPaceToUnit(str, 'mile'); return str; };
     const _lineHr = metricKey === 'pace';
     const _lineVals = splits.map(s => { const v = _lineHr ? s.avgHr : paceStrToSeconds(s.pace); return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null; });
+    // [추가 2026-12-04] 선(페이스 선 / 페이스 화면의 심박 선)에서 뺄 구간 = 막대에서 흐리게 제외된 구간 + 해당 값 기준 출발/끝 자투리/튄 값. 두 선이 같은 모양·같은 규칙.
+    let _lineEx = null;
+    if (!_lineHr) {
+      const _pV = splits.map(s => { const v = paceStrToSeconds(s.pace); return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null; });
+      const _pE = G.grouped ? addSliverEdge(splits, window.diagSpikeSet(_pV, 'pace')) : getGraphEdgeSet(splits, _pV, getLeadExcludeCount(splits, GRAPH_LEAD_SEC.pace));
+      _lineEx = new Set(edge); _pE.forEach(i => _lineEx.add(i));
+    } else {
+      const _hV = splits.map(s => (typeof s.avgHr === 'number' && isFinite(s.avgHr) && s.avgHr > 0) ? s.avgHr : null);
+      const _hE = G.grouped ? addSliverEdge(splits, new Set()) : getGraphEdgeSet(splits, _hV, getLeadExcludeCount(splits, GRAPH_LEAD_SEC.hr));
+      _lineEx = new Set(edge); _hE.forEach(i => _lineEx.add(i));
+    }
     _barRes = buildPaceBarChartHtml({ ko: koLang, fmt: fmt, splits: splits, vals: vals, edge: edge, minRangePct: minRangePct, avgVal: _lblAvg, availPx: _availPx, grouped: G.grouped,
       best: ((G.grouped || metricKey === 'hr') ? null : window.calcBest200Info(rawSplits, metricKey)),
       invert: invert, barColor: color,
       barLabel: metricKey === 'pace' ? undefined : (metricKey === 'cadence' ? (koLang ? '케이던스' : 'CADENCE') : (metricKey === 'power' ? (koLang ? '파워' : 'POWER') : (koLang ? '심박' : 'HEART RATE'))),
-      lineVals: _lineVals, shadeVals: splits.map(s => { const v = paceStrToSeconds(s.pace); return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null; }), lineInvert: !_lineHr, lineColor: _lineHr ? '#ff5c7a' : '#00ff88', lineLabel: _lineHr ? (koLang ? '심박' : 'HR') : (koLang ? '페이스(선)' : 'Pace line'), lineMinR: 20,
+      lineVals: _lineVals, shadeVals: splits.map(s => { const v = paceStrToSeconds(s.pace); return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null; }), lineInvert: !_lineHr, lineColor: _lineHr ? '#ff5c7a' : '#00ff88', lineLabel: _lineHr ? (koLang ? '심박' : 'HR') : (koLang ? '페이스(선)' : 'Pace line'), lineMinR: 20, lineDots: true, lineEx: _lineEx, lineHiClr: _lineHr ? undefined : '#FFD60A',
       lineFmt: _lineHr ? ((v) => Math.round(v) + ' bpm') : _pf,
       lineRange: _lineHr ? ((a, b) => Math.round(a) + '\u2013' + Math.round(b)) : ((a, b) => _pf(a) + '\u2013' + _pf(b)),
       rows: rowInfo, dv: _dv, isMile: _isMile, asc: r.totalAscent, desc: r.totalDescent });
