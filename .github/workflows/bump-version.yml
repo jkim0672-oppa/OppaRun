@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   pages: write
+  actions: write
 
 concurrency:
   group: bump-version
@@ -88,9 +89,11 @@ jobs:
           git push
           echo "bumped=true" >> "$GITHUB_OUTPUT"
 
-      # 봇이 푸시한 커밋으로 Pages 재배포가 안 걸리는 경우를 대비한 안전장치
-      - name: Request Pages build
+      # 봇이 푸시한 커밋(version.json 올린 것)은 배포 workflow 를 자동으로 깨우지 못해요.
+      # 그래서 사이트의 version.json 이 한 단계 늦게 올라가 앱이 업데이트를 못 알아봤어요.
+      # 올린 직후 배포 workflow 를 직접 한 번 더 실행해서, 항상 마지막 배포에 새 version.json 이 들어가게 합니다.
+      - name: Re-deploy Pages with bumped version.json
         if: steps.bump.outputs.bumped == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
+        run: gh workflow run "Deploy static content to Pages" --ref main
