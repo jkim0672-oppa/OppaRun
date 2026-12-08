@@ -2500,9 +2500,6 @@ alt="runner"/>
 <div style="margin-top:12px; text-align:center;">
 <img src="form_v4.jpg" style="width:70%; max-width:360px; height:auto; display:inline-block; border-radius:12px; border:1px solid #333;" alt="FormAnalyzer screen" loading="lazy"/>
 </div>
-<div style="text-align:right; margin-top:6px;">
-<a href="javascript:void(0)" onclick="(function(){ var isKo=true; try{ isKo = storage.getLang()==='ko'; }catch(e){} appAlert(isKo ? 'Google Play 출시 준비 중입니다.' : 'Coming soon to Google Play.'); })()" style="display:inline-block; color:var(--primary); font-size:var(--fs-xs); font-weight:700; text-decoration:none; border:1px solid var(--primary); border-radius:8px; padding:4px 10px;">▶ Google Play</a>
-</div>
 </div>
 </div>
 <div id="sub-page-settings" class="sub-page">
@@ -14439,36 +14436,9 @@ setTimeout(tryInit, 300);
 // - offset = (API가 준 실제 지형고도) - (그 시점의 GPS raw 고도)
 //   이후 GPS raw 고도 + offset 을 화면에 표시 → GPS의 튀는 값은 유지하면서 기준선만 API로 고정
 maybeFetchElevationOffset(lat, lng, rawAlt) {
-if (this.state.elevFetchInFlight) return;
-const now = Date.now();
-const last = this.state.lastElevFetchPos;
-let movedM = Infinity;
-if (last) {
-const R = 6371000;
-const dLat = (lat - last.lat) * Math.PI / 180;
-const dLng = (lng - last.lng) * Math.PI / 180;
-const a = Math.sin(dLat/2) ** 2 + Math.cos(last.lat*Math.PI/180) * Math.cos(lat*Math.PI/180) * Math.sin(dLng/2) ** 2;
-movedM = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-}
-const timeOk = (now - this.state.lastElevFetchTime) > 30000; // 30초
-const distOk = movedM > 50; // 50m
-if (last && !timeOk && !distOk) return; // 처음(last==null)은 무조건 호출
-
-this.state.elevFetchInFlight = true;
-this.state.lastElevFetchTime = now;
-this.state.lastElevFetchPos = { lat: lat, lng: lng };
-
-fetch('https://api.open-elevation.com/api/v1/lookup?locations=' + lat.toFixed(5) + ',' + lng.toFixed(5))
-.then(function(r) { return r.ok ? r.json() : null; })
-.then((data) => {
-const terrainAlt = (data && data.results && data.results[0]) ? data.results[0].elevation : null;
-if (terrainAlt != null && !this.state.geoidOffset) {
-this.state.elevOffset = terrainAlt - rawAlt;
-this.state.elevOffsetReady = true;
-}
-})
-.catch(function() { /* 네트워크 오류 시 기존 GPS raw 고도값을 계속 사용 (조용히 무시) */ })
-.finally(() => { this.state.elevFetchInFlight = false; });
+// [수정 2026-12-07] Open-Elevation 외부 호출 제거(개인정보: 좌표가 제3자 서버로 나감 / 공개 서버 불안정).
+// 고도 보정은 내장 지오이드(jrGeoidN) + 기압계로만 처리한다. 기기가 고도를 안 주면 원본값(0)을 그대로 쓴다.
+return;
 }
 
 // [신규 2026-10-20] 트레일 고도 파이프라인
