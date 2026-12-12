@@ -4742,6 +4742,13 @@ const FACTORY_DEFAULT_FACTORS = { stride: 1.0, gps: 1.0, cad: 1.0, pace: 1.0 };
 // 변경: 'window' = 최근 GPS_SMOOTH_WINDOW_SEC초 후행(과거 데이터만 쓰는) 이동평균 + 지연 보상(마지막 스무딩 점→현재 위치 거리 가산).
 //       'kalman' = 원본 칼만 필터(되돌리기용). 이 값만 바꾸면 원복된다.
 const GPS_SMOOTH_MODE = 'window';
+// [추가 2026-12-11] 제자리 조깅/신호 대기 정지 판정(순변위 기반) 설정.
+// 원인(2026-12-10 가슴 런 로그 vs 가민 FIT): 가민 타이머가 83초 멈춘 동안 폰은 제자리 뛰기 걸음(~160spm, 166걸음)과 GPS 속도 지터(3~13km/h)로
+//   '걸음 살아있음 + 속도>2.2km/h'를 만족해 정지로 보지 못했고(자동멈춤 12초만 걸렸다 풀림) 실제 이동 ~15m인데 거리 +72m가 쌓였다.
+// 변경: 최근 JR_STATIONARY_WIN_MS 동안 위치 순변위가 JR_STATIONARY_MAX_DISP_M 미만이면 걸음이 있어도 '정지'로 본다(러닝·도로 모드만).
+//       끄려면 JR_STATIONARY_MAX_DISP_M = 0.
+const JR_STATIONARY_WIN_MS = 8000;
+const JR_STATIONARY_MAX_DISP_M = 7;
 // [추가 2026-11-24] 오프라인 지오이드(EGM96) 고도 보정
 // - 안드로이드 WebView의 coords.altitude 는 해발이 아니라 WGS84 타원체 고도라 지역에 따라 수십 m 어긋남(예: 캘리포니아 -17m, 서울 +25m 가량 높게)
 // - 해발고도 = 타원체고도 - N(지오이드고). N 을 1도 격자(내장, 약 65KB)에서 쌍선형 보간해 즉시 보정 → 외부 API(open-elevation) 불필요
@@ -13764,6 +13771,27 @@ function trimPrecLogToWindow(log, startMs, endMs) {
 function trimGarminRecordsToWindow(records, startMs, endMs) {
   return (records || []).filter(r => r.unixMs != null && r.unixMs >= startMs && r.unixMs <= endMs);
 }
+// [추가 2026-12-11] 가민 '움직인 시간'(타이머 시간) 계산. 가민은 정지(자동멈춤/수동)하는 동안 레코드를 남기지 않아
+// 그 구간이 레코드 사이 시간 간격(3초 초과)으로만 나타난다. 간격이 3초를 넘고 그 사이 거의 안 움직였으면
+// (평균 0.8m/s 미만) 가민 타이머가 멈춘 구간으로 보고 시간에서 뺀다. 간격이 길어도 실제로 움직였으면(스마트 기록 등) 그대로 포함.
+// 이유: 예전엔 (마지막 시각 − 처음 시각)을 시간으로 써서, 신호등 정지 등 가민이 멈춘 시간이 가민 페이스에 섞여
+// 가민 페이스가 실제보다 느리게(가슴 런 6:26, 실제 달린 시간 기준 약 5:46) 나왔다.
+function garminMovingSecFromRecords(records) {
+  try {
+    const rs = (records || []).filter(r => r && r.unixMs != null);
+    if (rs.length < 2) return null;
+    let sec = 0;
+    for (let i = 1; i < rs.length; i++) {
+      const dt = (rs[i].unixMs - rs[i - 1].unixMs) / 1000;
+      if (!(dt > 0)) continue;
+      const d0 = rs[i - 1].distance, d1 = rs[i].distance;
+      const dd = (d0 != null && d1 != null) ? (d1 - d0) : null;
+      if (dt > 3 && dd != null && dd < dt * 0.8) continue; // 가민 정지 구간
+      sec += dt;
+    }
+    return sec > 0 ? sec : null;
+  } catch (e) { return null; }
+}
 // [추가] 잘라낸 가민 레코드로 케이던스/GCT/수직진동/보폭 평균을 다시 계산.
 // [수정 2026-10-12] records엔 누적 거리(distance, m)도 저장돼 있으므로, 잘라낸 구간의 거리·페이스도 같은 구간 기준으로
 // 다시 계산한다(구간 거리 = 마지막 누적거리 − 처음 누적거리, 구간 시간 = 마지막 − 처음 타임스탬프).
@@ -13792,7 +13820,10 @@ function recomputeGarminAggFromRecords(records) {
       if (dKm > 0.01 && dSec > 0) {
         agg.distanceKm = dKm;
         agg.durationSec = Math.round(dSec);
-        agg.avgPaceSecPerKm = dSec / dKm;
+        // [수정 2026-12-11] 원본: agg.avgPaceSecPerKm = dSec / dKm; (가민이 멈춰 있던 시간까지 포함한 벽시계 시간)
+        const mSec = garminMovingSecFromRecords(withDist);
+        agg.movingSec = mSec != null ? Math.round(mSec) : null;
+        agg.avgPaceSecPerKm = (mSec != null && mSec > 0 ? mSec : dSec) / dKm;
       }
     }
   } catch (e) {}
@@ -14567,6 +14598,23 @@ const avgKmh = (this.state.totalDist || 0) / (secs / 3600); // 러닝 평균 속
 const w = Math.max(0, Math.min(1, (SPEED_WIN_BLEND_HI_KMH - avgKmh) / (SPEED_WIN_BLEND_HI_KMH - SPEED_WIN_BLEND_LO_KMH)));
 return w * ws + (1 - w) * coordsKmh;
 }
+_stationaryByDisp(fixTs, lat, lng, accuracy) {
+// [추가 2026-12-11] 최근 JR_STATIONARY_WIN_MS 동안의 위치 순변위로 '제자리'인지 판정(걸음/GPS 속도 지터와 무관).
+// 양 끝 3점씩 평균해 GPS 지터를 줄이고, 표본이 부족하거나 최신 fix가 오래됐으면(GPS 두절 등) 판정하지 않는다(false).
+if (!(JR_STATIONARY_MAX_DISP_M > 0)) return false;
+try {
+  if (!this.state._stBuf) this.state._stBuf = [];
+  const buf = this.state._stBuf;
+  if (accuracy <= 20 && !(buf.length && fixTs <= buf[buf.length - 1].t)) buf.push({ t: fixTs, lat: lat, lng: lng });
+  while (buf.length && (fixTs - buf[0].t) > JR_STATIONARY_WIN_MS + 1500) buf.shift();
+  if (buf.length < 6) return false;
+  if ((fixTs - buf[buf.length - 1].t) > 3000) return false;
+  if ((buf[buf.length - 1].t - buf[0].t) < JR_STATIONARY_WIN_MS - 1000) return false;
+  const avg = (arr) => [arr.reduce((a, q) => a + q.lat, 0) / arr.length, arr.reduce((a, q) => a + q.lng, 0) / arr.length];
+  const a0 = avg(buf.slice(0, 3)), a1 = avg(buf.slice(-3));
+  return this.map.distance(a0, a1) < JR_STATIONARY_MAX_DISP_M;
+} catch (e) { return false; }
+}
 flushSmoothTail() {
 // 종료 시: 스무딩 경로가 마지막 ~10초 뒤처져 있으므로 경로선 끝에 현재 위치를 붙인다(거리는 이미 꼬리 포함으로 반영됨).
 try {
@@ -14747,9 +14795,12 @@ const stepsHaltedRecently = this.motion && this.motion.lastStepTime > 0 &&
 const lowSpeedThresholdKmh = isWalkMode ? 1.0 : (isTrailMode ? 1.0 : 2.2); // [수정 2026-10-20] 트레일 가파른 오르막 하이킹(2~3km/h)이 정지로 오판되지 않도록 걷기 수준으로
 // [추가 2026-10-20] 트레일: 걸음 센서가 최근 2.5초 내 살아있으면 GPS 속도가 낮아도 정지로 보지 않음
 const trailStepsAlive = isTrailMode && this.motion && this.motion.lastStepTime > 0 && (Date.now() - this.motion.lastStepTime) < 2500;
+// [추가 2026-12-11] 제자리 조깅(신호 대기 중 제자리 뛰기)은 걸음이 살아있고 GPS 속도가 튀어도 순변위가 거의 없으므로 정지로 본다. 걷기·트레일은 제외(기존 동작 유지).
+const stationaryByDisp = (!isWalkMode && !isTrailMode) ? this._stationaryByDisp(_fixTs, rawLat, rawLng, accuracy) : false;
+// [원본 보존 2026-12-11] ... : ((rawSpeedForStop < lowSpeedThresholdKmh) || stepsHaltedRecently);
 const looksStoppedNow = isTrailMode
   ? (((rawSpeedForStop < lowSpeedThresholdKmh) && !trailStepsAlive) || stepsHaltedRecently)
-  : ((rawSpeedForStop < lowSpeedThresholdKmh) || stepsHaltedRecently);
+  : ((rawSpeedForStop < lowSpeedThresholdKmh) || stepsHaltedRecently || stationaryByDisp);
 const autoPauseDelayMs = isTrailMode ? 5000 : (isWalkMode ? 4000 : 2000);
 // [추가 2026-11-10] 재개(RESUME) 조건 강화 — 가민 로그 비교 결과(2026-11-09 프리런/가슴 런):
 // 멈춤 시작은 가민보다 2~6초 빠르게 잘 걸렸지만, 재개가 "걸음 이벤트 1개 + GPS 속도 1샘플"만으로
@@ -14759,6 +14810,23 @@ const autoPauseDelayMs = isTrailMode ? 5000 : (isWalkMode ? 4000 : 2000);
 //    (c) 일정 시간 연속으로 유지될 때만 인정한다(히스테리시스). 값은 아래 상수로 튜닝.
 const resumeSpeedKmh = (isWalkMode || isTrailMode) ? 1.5 : 3.5;
 const resumeConfirmMs = (isWalkMode || isTrailMode) ? 2000 : 1500;
+// [추가 2026-12-11] 재개 조건에 '멈춘 자리에서 실제로 벗어났는지(이동 거리)'를 추가 — 가민 로그 비교 결과(2026-12-10 가슴 런):
+// 신호 대기 중 제자리 뛰기/발걸음(케이던스 ~160, GPS상 이동 12m 이내)에서 GPS 속도 튐(5~12km/h) + 걸음 센서가
+// 재개 조건(속도 3.5km/h·1.5초 연속)을 만족해 가민보다 58초 먼저 풀렸고, 그 사이 +69m(실제 이동 약 19m)가 쌓였다.
+// → 멈춘 자리 기준점(anchor)에서 resumeMinDispM(러닝 10m / 걷기·트레일 6m, GPS 정확도 나쁘면 정확도×1.5, 최대 25m·트레일은 12m) 이상
+//    벗어나야 재개한다. 기준점은 '정지로 보이는 동안'만 현재 위치(최근 3초 평균)로 따라가고, 움직이기 시작하면 고정된다.
+//    시작 대기 구간(startWaitPhase)과 GPS 위치가 없는 경우는 기존 로직 그대로.
+const resumeMinDispM = (isWalkMode || isTrailMode) ? 6 : 10;
+if (this.state.isAutoPaused && !this.state.startWaitPhase && this._livePos && (looksStoppedNow || !this.state.pauseAnchorPos)) {
+  this.state.pauseAnchorPos = [this._livePos[0], this._livePos[1]];
+}
+let resumeDispOk = true;
+if (this.state.isAutoPaused && !this.state.startWaitPhase && this.state.pauseAnchorPos && this._livePos) {
+  const _needDisp = Math.min(isTrailMode ? 12 : 25, Math.max(resumeMinDispM, accuracy * 1.5)); // [수정 2026-12-11] 트레일은 GPS가 나빠도 상한 12m(느린 오르막에서 재개가 너무 늦어지지 않게)
+  let _dispNow = _needDisp;
+  try { _dispNow = this.map.distance(this.state.pauseAnchorPos, this._livePos); } catch (e) {}
+  resumeDispOk = _dispNow >= _needDisp;
+}
 if (looksStoppedNow) {
 this.state.autoResumeCandStart = null; // 정지 신호가 나오면 재개 확인은 처음부터 다시
 if (!this.state.lowSpeedStartTime) this.state.lowSpeedStartTime = Date.now();
@@ -14766,6 +14834,7 @@ else if ((Date.now() - this.state.lowSpeedStartTime) > autoPauseDelayMs && !this
 this.state.isAutoPaused = true;
 this.state.autoResumeCandStart = null;
 this.markPauseStart();
+this.state.pauseAnchorPos = this._livePos ? [this._livePos[0], this._livePos[1]] : null; // [추가 2026-12-11] 멈춘 자리 기준점(재개 판정용)
 this.autoPauseHaptic('pause'); // [추가 2026-11-10] 자동멈춤 진동
 if(ui.dom.pauseStatus) ui.dom.pauseStatus.classList.add('is-open');
 }
@@ -14774,8 +14843,9 @@ if (this.state.isAutoPaused) {
 // 정지 신호는 아니지만, 재개 속도 이상이 resumeConfirmMs 동안 연속돼야 실제로 재개
 if (rawSpeedKmhForPause >= resumeSpeedKmh) {
 if (!this.state.autoResumeCandStart) this.state.autoResumeCandStart = Date.now();
-if ((Date.now() - this.state.autoResumeCandStart) >= resumeConfirmMs) {
+if ((Date.now() - this.state.autoResumeCandStart) >= resumeConfirmMs && resumeDispOk) { // [수정 2026-12-11] 원본: >= resumeConfirmMs 만 확인
 this.state.isAutoPaused = false;
+this.state.pauseAnchorPos = null;
 this.state.startWaitOnly = false; // 시작 대기 종료
 this.state.startWaitPhase = false;
 this.state.autoResumeCandStart = null;
@@ -20481,15 +20551,16 @@ const garmin = (function () {
       }
     });
 
+    const movingSec = garminMovingSecFromRecords(records); // [추가 2026-12-11] 가민이 멈춘 시간 제외한 움직인 시간
     return {
-      startMs, endMs, durationSec, distanceKm,
+      startMs, endMs, durationSec, movingSec: movingSec != null ? Math.round(movingSec) : null, distanceKm,
       avgHr: hrCount ? Math.round(hrSum / hrCount) : null,
       maxHr: hrCount ? hrMax : null,
       avgCadence: cadCount ? Math.round(cadSum / cadCount) : null,
       avgGctMs: gctCount ? Math.round(gctSum / gctCount) : null,
       avgVertOscMm: voCount ? Math.round((voSum / voCount) * 10) / 10 : null,
       avgStepLengthMm: slCount ? Math.round((slSum / slCount) * 10) / 10 : null, // [추가]
-      avgPaceSecPerKm: distanceKm > 0.01 ? (durationSec / distanceKm) : null,
+      avgPaceSecPerKm: distanceKm > 0.01 ? ((movingSec != null && movingSec > 0 ? movingSec : durationSec) / distanceKm) : null, // [수정 2026-12-11] 원본: durationSec / distanceKm
       elevationGain: Math.round(gain),
       garminAscent: (records.session && records.session.ascent != null) ? Math.round(records.session.ascent) : null,   // [추가 2026-10-21] 가민 공식 상승(m)
       garminDescent: (records.session && records.session.descent != null) ? Math.round(records.session.descent) : null, // [추가 2026-10-21] 가민 공식 하강(m)
