@@ -1361,6 +1361,16 @@ button.tone-gray:active { color:#ccc !important; border-color:#888 !important; t
 .profile-row { display: flex; gap: 10px; margin-bottom: 25px; }
 .profile-col { flex: 1; position: relative; }
 .mini-select { padding: 13px 12px; font-size:var(--fs-md); }
+/* [추가 2026-12-16] 최대심박 / 기준 파워 설정 줄 (직접 입력 + 자동 추정 버튼) */
+.pz-input-row { display:flex; gap:8px; align-items:stretch; }
+.pz-input-wrap { flex:1; position:relative; }
+.pz-input { width:100%; box-sizing:border-box; background:#2a2a2a; color:#fff; border:1.5px solid #444; padding:13px 52px 13px 14px; border-radius:12px; font-size:var(--fs-md); font-weight:800; outline:none; }
+.pz-input:focus { border-color:var(--primary); }
+.pz-input::-webkit-outer-spin-button, .pz-input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+.pz-unit { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:#888; font-size:var(--fs-xs); font-weight:800; pointer-events:none; }
+.pz-auto-btn { background:#00c853; border:none; color:#fff; padding:0 16px; border-radius:12px; font-size:var(--fs-sm); font-weight:900; cursor:pointer; white-space:nowrap; }
+.pz-auto-btn:active { opacity:.8; }
+.pz-info { font-size:var(--fs-xxs); color:#888; font-weight:700; margin-top:8px; line-height:1.6; word-break:keep-all; }
 .unit-toggle-row { display: flex; gap: 10px; margin-top: 10px; }
 .unit-btn { flex: 1; padding: 13px 12px; background: #2a2a2a; border: 1.5px solid #444; border-radius: 12px; color: #aaa; font-weight: 900; font-size:var(--fs-base); text-align: center; cursor: pointer; }
 .unit-btn.active { background: var(--primary); color: #000; border-color: var(--primary); }
@@ -2574,9 +2584,28 @@ alt="runner"/>
 <div class="profile-col"><div id="label-weight" class="settings-label">WEIGHT</div><div class="dropdown-select mini-select" onclick="ui.toggleDropdown('weight-options')"><span id="current-weight">70 kg</span><span class="c18">▼</span></div><div id="weight-options" class="dropdown-options"></div></div>
 <div class="profile-col"><div id="label-age" class="settings-label">AGE</div><div class="dropdown-select mini-select" onclick="ui.toggleDropdown('age-options')"><span id="current-age">30</span><span class="c18">▼</span></div><div id="age-options" class="dropdown-options"></div></div>
 </div>
-<!-- [추가 2026-11-19] 최대심박 직접 입력(AUTO면 나이로 계산) -->
+<!-- [원본 보존 2026-12-16 최대심박 드롭다운 → 아래 직접 입력 + 자동 추정으로 교체]
 <div class="profile-row">
 <div class="profile-col"><div id="label-maxhr" class="settings-label">MAX HR</div><div class="dropdown-select mini-select" onclick="ui.toggleDropdown('maxhr-options')"><span id="current-maxhr">AUTO</span><span class="c18">▼</span></div><div id="maxhr-options" class="dropdown-options"></div></div>
+</div>
+-->
+<!-- [수정 2026-12-16] 최대심박: 직접 입력 또는 기록에서 자동 추정 (비우면 AUTO = 나이로 계산) -->
+<div class="settings-group" id="maxhr-group">
+<div id="label-maxhr" class="settings-label">MAX HR</div>
+<div class="pz-input-row">
+<div class="pz-input-wrap"><input id="maxhr-input" class="pz-input" type="number" inputmode="numeric" min="120" max="230" step="1" placeholder="AUTO" autocomplete="off" onchange="ui.setMaxHrInput(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}"><span class="pz-unit">BPM</span></div>
+<button id="maxhr-auto-btn" class="pz-auto-btn" onclick="ui.autoMaxHr()">AUTO ESTIMATE</button>
+</div>
+<div id="maxhr-info" class="pz-info"></div>
+</div>
+<!-- [추가 2026-12-16] 기준 파워(파워 존 기준): 직접 입력 또는 기록에서 자동 추정 (비우면 AUTO = 체중당 W/kg 구간) -->
+<div class="settings-group" id="refpower-group">
+<div id="label-refpower" class="settings-label">REF POWER</div>
+<div class="pz-input-row">
+<div class="pz-input-wrap"><input id="refpower-input" class="pz-input" type="number" inputmode="numeric" min="50" max="600" step="1" placeholder="AUTO" autocomplete="off" onchange="ui.setRefPower(this.value)" onkeydown="if(event.key==='Enter'){this.blur();}"><span class="pz-unit">W</span></div>
+<button id="refpower-auto-btn" class="pz-auto-btn" onclick="ui.autoRefPower()">AUTO ESTIMATE</button>
+</div>
+<div id="refpower-info" class="pz-info"></div>
 </div>
 <div class="section-title" id="section-title-run">RUN SETTINGS</div>
 <!-- [수정 2026-09-26] ACTIVITY MODE / DEVICE PLACEMENT 박스는 온보딩 + 퀵모드 팝업(RUN 탭 탭 시)과
@@ -5313,7 +5342,7 @@ const USE_MODE_CHIP = true;
 const translations = {
 en: {
 pace: "PACE", bestPace100: "BEST 100M", dist: "DIST", time: "TIME", avg: "AVG", speed: "SPEED", cadence: "CADENCE", gct: "GCT", flight: "FLIGHT", cal: "KCAL", start: "START", stop: "STOP", resume: "RESUME", reset: "RESET", finish: "FINISH", run: "RUN", history: "HISTORY", historyTab: "REC•SET", list: "LIST", total: "TOTAL", info: "INFO", settings: "SETTINGS", selLang: "SELECT LANGUAGE", unitLabel: "DISTANCE UNIT", genderLabel: "GENDER", genderMale: "MALE", genderFemale: "FEMALE", autoPauseLabel: "AUTO PAUSE", calibSoundLabel: "CALIBRATION ALERT SOUND", calibSoundOpeningBell: "Open Bell", calibSoundCamBell: "Cam Bell", calibSoundTimeBell: "Time Bell", calibVolumeLabel: "VOLUME", calibPreviewLabel: "Preview sound", metro: "RHYTHM ASSISTANT", clear: "CLEAR ALL HISTORY", confirmClear: "Are you sure?", alertCleared: "History cleared.", clearLogs: "CLEAR ALL LOGS", confirmClearLogs: "Delete all phone precision logs and imported Garmin FIT data? This cannot be undone.", alertLogsCleared: "Log records cleared.", route: "ROUTE", diag: "DIAG", close: "CLOSE", alt: "ALT", mapStart: "START", mapFinish: "FINISH", activityModeLabel: "ACTIVITY MODE", modeRunLabel: "RUN", modeWalkLabel: "WALK", ascentLabel: "ASCENT", descentLabel: "DESCENT", gradeLabel: "GRADE", gapLabel: "GAP", avgGapLabel: "Avg GAP Pace", avgGradeLabel: "Avg Grade", modeTrailLabel: "TRAIL", modeFreerunLabel: "FREE RUN", modeAllLabel: "ALL RUN", stepsLabel: "STEPS", spmLabel: "SPM", walksCountLabel: "WALKS COUNT", totalStepsLabel: "TOTAL STEPS", quickModeTitle: "SWITCH MODE", confirmBtnLabel: "CONFIRM", cancelBtnLabel: "CANCEL", backBtnLabel: "BACK", onbSubtitle: "Set up your run before you start", onbGoSettings: "GO TO SETTINGS", onbLogRecordLabel: "LOG RECORDING", onbLeanAngleLabel: "LEAN ANGLE", resetConfirmMsg: "Discard this run and go back to start? This cannot be undone.", hSecRunData: "RUN DATA", hSecWalkData: "WALK DATA", hSecBalance: "BALANCE", hSecPacing: "PACING", paceStab: "PACE STABILITY", splitDiff: "SPLIT DIFF", cadDrift: "CADENCE DRIFT", hrDrift: "HR DRIFT", hSecEtc: "ETC",
-powerLabel: "POWER", vo2Label: "VO2MAX", vo2LvNames: ["Low","Fair","Good","Excellent"], diagVo2Low: "Low aerobic fitness. Build it with easy runs.", diagVo2Normal: "Average level.", diagVo2Good: "Good level.", diagVo2Great: "Excellent level.", diagVo2NoData: "Needs HR sensor, 3 min / 0.5 km or more.", vo2Ref: "REF", diagVo2Short: "(Reference only. Stats count 10 min / 1 km or more.)", statVo2Trend: "VO2MAX TREND", infVo2: "VO2MAX (ESTIMATED)", infVo2D: "Aerobic fitness estimated from pace and heart rate (not sensor-measured). Max oxygen per kg per minute (ml/kg/min)\n・Low: under 35\n・Fair: 35~42\n・Good: 43~50\n・Excellent: 51+\n(Above is for men 30 or younger, and adjusts automatically for your age and sex. Women -5, -0.3 per year after 30)\nNeeds HR sensor. Calculated from 3 min / 0.5 km, stats count 10 min / 1 km or more", avgPowerLabel: "AVG POWER", infRunPower: "RUNNING POWER (WATTS)", infRunPowerD: "Estimated from weight, pace, and elevation (not sensor-measured). Watts per kg body weight\n(watts ÷ bodyweight kg = W/kg)\n・Z1 Recovery/Easy: under 3.0 W/kg\n・Z2 Moderate: 3.0-3.5 W/kg\n・Z3 Tempo/Threshold: 3.5-4.0 W/kg\n・Z4 Interval/Hard: 4.0-4.75 W/kg\n・Z5 Sprint: 4.75+ W/kg",
+powerLabel: "POWER", vo2Label: "VO2MAX", vo2LvNames: ["Low","Fair","Good","Excellent"], diagVo2Low: "Low aerobic fitness. Build it with easy runs.", diagVo2Normal: "Average level.", diagVo2Good: "Good level.", diagVo2Great: "Excellent level.", diagVo2NoData: "Needs HR sensor, 3 min / 0.5 km or more.", vo2Ref: "REF", diagVo2Short: "(Reference only. Stats count 10 min / 1 km or more.)", statVo2Trend: "VO2MAX TREND", infVo2: "VO2MAX (ESTIMATED)", infVo2D: "Aerobic fitness estimated from pace and heart rate (not sensor-measured). Max oxygen per kg per minute (ml/kg/min)\n・Low: under 35\n・Fair: 35~42\n・Good: 43~50\n・Excellent: 51+\n(Above is for men 30 or younger, and adjusts automatically for your age and sex. Women -5, -0.3 per year after 30)\nNeeds HR sensor. Calculated from 3 min / 0.5 km, stats count 10 min / 1 km or more", avgPowerLabel: "AVG POWER", infRunPower: "RUNNING POWER (WATTS)", infRunPowerD: "Estimated from weight, pace, and elevation (not sensor-measured). Watts per kg body weight\n(watts ÷ bodyweight kg = W/kg)\n・Z1 Recovery/Easy: under 3.0 W/kg\n・Z2 Moderate: 3.0-3.5 W/kg\n・Z3 Tempo/Threshold: 3.5-4.0 W/kg\n・Z4 Interval/Hard: 4.0-4.75 W/kg\n・Z5 Sprint: 4.75+ W/kg\n\nIf you set a Reference Power in Settings, zones use the percentage of it instead: Z1 under 80%, Z2 80-90%, Z3 90-100%, Z4 100-115%, Z5 115%+.",
 settingsTabApp: "APP", settingsTabCrew: "CREW", settingsTabCalib: "CALIB", sectionGeneral: "GENERAL", sectionProfile: "MY INFO", sectionRunEnv: "RUN SETTINGS", sectionData: "DATA",
 metroTitle: "METRONOME", metroDesc: "Perfect your cadence.", metroAccent: "ACCENT FIRST BEAT", noRec: "NO RECORDS", totalStats: "LIFETIME STATS", runs: "RUNS", autoPaused: "AUTO PAUSED", pauseCalibWait: "CALIBRATING",
 infC: "CADENCE", infCD: "Recommended 170~185 BPM.", infP: "POWER", infPD: "Use hips and glutes.", infS: "STRIKE", infSD: "Midfoot and center of gravity.",
@@ -5428,7 +5457,7 @@ exitClosedTitle: "App Closed", exitClosedMsg: "Press the Home button<br>to retur
 ko: {
 
 pace: "페이스", bestPace100: "최고 100M", dist: "거리", time: "시간", avg: "평균", speed: "속도", cadence: "케이던스", gct: "지면접촉", flight: "체공시간", cal: "칼로리", start: "시작", stop: "정지", resume: "재개", reset: "리셋", finish: "종료", run: "러닝", history: "기록", historyTab: "기록•설정", list: "목록", total: "통계", info: "정보", settings: "설정", selLang: "언어 설정", unitLabel: "거리 단위", genderLabel: "성별", genderMale: "남성", genderFemale: "여성", autoPauseLabel: "자동 멈춤", calibSoundLabel: "캘리브레이션 완료 알림음", calibSoundOpeningBell: "오픈벨", calibSoundCamBell: "캠벨", calibSoundTimeBell: "타임벨", calibVolumeLabel: "볼륨", calibPreviewLabel: "소리 미리듣기", metro: "리듬 어시스턴트", clear: "전체 기록 삭제", confirmClear: "정말로 모든 기록을 삭제할까요?", alertCleared: "기록이 삭제되었습니다.", clearLogs: "전체 로그 삭제", confirmClearLogs: "폰에 저장된 정밀 로그와 가민 분석실에 가져온 FIT 기록을 모두 삭제할까요? 이 작업은 되돌릴 수 없습니다.", alertLogsCleared: "로그 기록이 삭제되었습니다.", route: "경로", diag: "진단", close: "닫기", alt: "고도", mapStart: "시작", mapFinish: "종료", activityModeLabel: "활동 모드", modeRunLabel: "러닝", modeWalkLabel: "걷기", ascentLabel: "상승", descentLabel: "하강", gradeLabel: "경사", gapLabel: "GAP", avgGapLabel: "평균 GAP 페이스", avgGradeLabel: "평균 경사", modeTrailLabel: "트레일", modeFreerunLabel: "프리러닝", modeAllLabel: "전체 러닝", stepsLabel: "걸음수", spmLabel: "분당걸음", walksCountLabel: "걷기 횟수", totalStepsLabel: "총 걸음수", quickModeTitle: "모드 전환", confirmBtnLabel: "확인", cancelBtnLabel: "취소", backBtnLabel: "뒤로가기", onbSubtitle: "시작하기 전에 러닝 설정을 선택해주세요", onbGoSettings: "설정으로 바로가기", onbLogRecordLabel: "로그 기록", onbLeanAngleLabel: "린각도", resetConfirmMsg: "이번 러닝 기록을 버리고 처음 화면으로 돌아갈까요? 이 작업은 되돌릴 수 없습니다.", hSecRunData: "러닝 데이터", hSecWalkData: "걷기 데이터", hSecBalance: "밸런스", hSecPacing: "페이싱", paceStab: "페이스 안정성", splitDiff: "전/후반 차", cadDrift: "케이던스 유지", hrDrift: "심박 드리프트", hSecEtc: "기타",
-powerLabel: "파워", vo2Label: "VO2MAX", vo2LvNames: ["낮음","보통","좋음","우수"], diagVo2Low: "유산소 체력이 낮은 편입니다. 이지런으로 쌓아보세요.", diagVo2Normal: "보통 수준입니다.", diagVo2Good: "좋은 수준입니다.", diagVo2Great: "우수한 수준입니다.", diagVo2NoData: "심박 연결, 3분·0.5km 이상 필요", vo2Ref: "참고", diagVo2Short: "(참고용: 통계는 10분·1km 이상 반영)", statVo2Trend: "VO2MAX 추이", infVo2: "VO2MAX (추정)", infVo2D: "페이스와 심박으로 추정한 유산소 체력(센서 측정값 아님). 1분간 체중 1kg당 최대 산소량(ml/kg/min)\n・낮음: 35 미만\n・보통: 35~42\n・좋음: 43~50\n・우수: 51 이상\n(위 기준은 30세 이하 남성 기준이며, 나이와 성별에 맞게 자동 보정됩니다. 여성 −5, 30세 이후 매년 −0.3)\n심박 센서 필요. 3분·0.5km 이상 계산, 통계는 10분·1km 이상 반영", avgPowerLabel: "평균 파워", infRunPower: "러닝 파워 (와트)", infRunPowerD: "체중・페이스・고도로 추정한 강도(센서 측정값 아님). 체중 1kg당 와트\n(와트 ÷ 체중kg = W/kg)\n・Z1 회복/이지: 3.0 W/kg 미만\n・Z2 보통: 3.0~3.5 W/kg\n・Z3 템포/역치: 3.5~4.0 W/kg\n・Z4 인터벌/하드: 4.0~4.75 W/kg\n・Z5 스프린트: 4.75 W/kg 이상",
+powerLabel: "파워", vo2Label: "VO2MAX", vo2LvNames: ["낮음","보통","좋음","우수"], diagVo2Low: "유산소 체력이 낮은 편입니다. 이지런으로 쌓아보세요.", diagVo2Normal: "보통 수준입니다.", diagVo2Good: "좋은 수준입니다.", diagVo2Great: "우수한 수준입니다.", diagVo2NoData: "심박 연결, 3분·0.5km 이상 필요", vo2Ref: "참고", diagVo2Short: "(참고용: 통계는 10분·1km 이상 반영)", statVo2Trend: "VO2MAX 추이", infVo2: "VO2MAX (추정)", infVo2D: "페이스와 심박으로 추정한 유산소 체력(센서 측정값 아님). 1분간 체중 1kg당 최대 산소량(ml/kg/min)\n・낮음: 35 미만\n・보통: 35~42\n・좋음: 43~50\n・우수: 51 이상\n(위 기준은 30세 이하 남성 기준이며, 나이와 성별에 맞게 자동 보정됩니다. 여성 −5, 30세 이후 매년 −0.3)\n심박 센서 필요. 3분·0.5km 이상 계산, 통계는 10분·1km 이상 반영", avgPowerLabel: "평균 파워", infRunPower: "러닝 파워 (와트)", infRunPowerD: "체중・페이스・고도로 추정한 강도(센서 측정값 아님). 체중 1kg당 와트\n(와트 ÷ 체중kg = W/kg)\n・Z1 회복/이지: 3.0 W/kg 미만\n・Z2 보통: 3.0~3.5 W/kg\n・Z3 템포/역치: 3.5~4.0 W/kg\n・Z4 인터벌/하드: 4.0~4.75 W/kg\n・Z5 스프린트: 4.75 W/kg 이상\n\n설정에서 기준 파워를 입력하면 W/kg 대신 기준 대비 %로 판정해요: Z1 80% 미만, Z2 80~90%, Z3 90~100%, Z4 100~115%, Z5 115% 이상.",
 settingsTabApp: "앱설정", settingsTabCrew: "크루", settingsTabCalib: "보정", sectionGeneral: "일반", sectionProfile: "내 정보", sectionRunEnv: "러닝 환경", sectionData: "데이터",
 metroTitle: "메트로놈", metroDesc: "러닝 리듬을 일정하게 유지하세요.", metroAccent: "첫 박자 강조", noRec: "기록 없음", totalStats: "누적 통계", runs: "러닝 횟수", autoPaused: "자동 일시정지", pauseCalibWait: "캘리브레이션 중",
 infC: "케이던스", infCD: "170~185 BPM을 권장합니다.", infP: "파워", infPD: "골반과 둔근을 사용하세요.", infS: "착지", infSD: "미드풋과 무게중심 착지를 신경쓰세요.",
@@ -6960,7 +6989,27 @@ return Math.round(watts);
 // 체중당 파워(W/kg)를 기준으로 판정한다. calculateRunningPower()가 반환하는 총 대사파워(W) 기준으로
 // 역산한 참고 구간이며(회복~스프린트), 심박존과 동일한 5단계 색상 팔레트를 재사용해 화면 간 통일감을 준다.
 // wkg가 null/NaN이면 null 반환(표시부에서 '--' 처리).
-getPowerZone(wkg) {
+// [추가 2026-12-16] 설정의 기준 파워(W). 없으면 null → 기존 체중당 W/kg 구간(AUTO)으로 판정
+getRefPower() { try { const v = Number(storage.loadProfile().refPower); return (v >= 50 && v <= 600) ? Math.round(v) : null; } catch (e) { return null; } }
+// [추가 2026-12-16] 존 경계(W) 4개. 기준 파워가 있으면 80/90/100/115%, 없으면 체중 × (3.0/3.5/4.0/4.75 W/kg)
+powerZoneBounds() {
+const ref = this.getRefPower();
+if (ref) return [0.80, 0.90, 1.00, 1.15].map(f => Math.round(ref * f));
+const p = storage.loadProfile(); const kg = p.wu === 'lb' ? p.w * 0.453592 : p.w;
+if (!kg) return null;
+return [3.0, 3.5, 4.0, 4.75].map(f => Math.round(kg * f));
+}
+// [수정 2026-12-16] watts를 같이 주고 기준 파워가 설정돼 있으면 기준 대비 %로 판정(Stryd 5존 방식). 아니면 기존 W/kg 판정.
+getPowerZone(wkg, watts) {
+const _ref = this.getRefPower();
+if (_ref && watts != null && !isNaN(watts)) {
+const pct = watts / _ref;
+if (pct < 0.80) return 1;
+if (pct < 0.90) return 2;
+if (pct < 1.00) return 3;
+if (pct < 1.15) return 4;
+return 5;
+}
 if (wkg == null || isNaN(wkg)) return null;
 if (wkg < 3.0) return 1;   // 회복/이지
 if (wkg < 3.5) return 2;   // 보통(이지~마라톤)
@@ -6968,8 +7017,8 @@ if (wkg < 4.0) return 3;   // 템포/역치
 if (wkg < 4.75) return 4;   // 인터벌/하드
 return 5;                 // 스프린트
 }
-getPowerColor(wkg) {
-const z = this.getPowerZone(wkg);
+getPowerColor(wkg, watts) {
+const z = this.getPowerZone(wkg, watts);
 switch (z) {
 case 1: return '#64b5f6';
 case 2: return '#81c784';
@@ -7415,10 +7464,10 @@ const avgPaceSec = app.state.totalDist > 0 ? (app.state.seconds / app.state.tota
 const totalAltGain = app.state.totalAscent || 0;
 const livePower = this.calculateRunningPower(weightKg, app.state.totalDist, avgPaceSec, totalAltGain);
 const livePowerWkg = (livePower != null && weightKg > 0) ? (livePower / weightKg) : null;
-const color = this.getPowerColor(livePowerWkg);
+const color = this.getPowerColor(livePowerWkg, livePower);
 if (hrValEl) { hrValEl.textContent = livePower != null ? livePower : '--'; hrValEl.style.color = color; }
 if (hrZoneValEl) {
-const z = this.getPowerZone(livePowerWkg);
+const z = this.getPowerZone(livePowerWkg, livePower);
 hrZoneValEl.textContent = z != null ? ('Z' + z) : '--';
 hrZoneValEl.style.color = color;
 }
@@ -8458,6 +8507,7 @@ const ageLabel = document.getElementById('label-age');
 if(ageLabel) ageLabel.textContent = t.age;
 const maxHrLabel = document.getElementById('label-maxhr');
 if(maxHrLabel) maxHrLabel.textContent = t.maxHr || ((storage.getLang() === 'ko') ? '최대심박' : 'MAX HR');
+try { if (typeof ui !== 'undefined') { ui.updateMaxHrUI(); ui.updateRefPowerUI(); } } catch (e) {} // [추가 2026-12-16] 기준 파워/최대심박 라벨·안내문 언어 갱신
 const dataBackupLabel = document.getElementById('label-data-backup');
 if(dataBackupLabel) dataBackupLabel.textContent = t.dataBackup;
 const exportBtn = document.getElementById('btn-export-data');
@@ -8864,6 +8914,7 @@ if(ageEl) ageEl.textContent = p.age;
 const maxHrEl = document.getElementById('current-maxhr');
 if (maxHrEl) { const _m = Number(p.maxHr); maxHrEl.textContent = (_m >= 120 && _m <= 230) ? (Math.round(_m) + ' bpm') : ('AUTO (' + Math.round(208 - 0.7 * (p.age || 30)) + ')'); } // hrManager는 파일 뒤쪽에서 선언돼 초기화 시점에 쓰면 TDZ 오류 → 같은 공식을 직접 계산
 this.renderProfileOptions('maxhr');
+try { this.updateMaxHrUI(); this.updateRefPowerUI(); } catch (e) {} // [추가 2026-12-16]
 this.renderProfileOptions('height', p.hu); this.renderProfileOptions('weight', p.wu); this.renderProfileOptions('age');
 this.updateDevicePosUI(p.devicePos);
 }
@@ -8914,6 +8965,128 @@ if (v == null) delete p.maxHr; else p.maxHr = v;
 storage.saveProfile(p); this.initProfileDropdowns(); this.toggleDropdown('maxhr-options');
 try { if (typeof hrManager !== 'undefined' && hrManager.updateZoneRanges) hrManager.updateZoneRanges(); } catch (e) {}
 }
+// [추가 2026-12-16] ── 기준 파워 / 최대심박 설정 (직접 입력 + 기록에서 자동 추정) ──
+_isKo() { try { return storage.getLang() === 'ko'; } catch (e) { return false; } }
+_pzDate(r) { try { const d = this.parseRecordDate(r.date); return isNaN(d.getTime()) ? '' : ((d.getMonth() + 1) + '/' + d.getDate()); } catch (e) { return ''; } }
+_pzTimeSec(str) { if (typeof str !== 'string') return 0; const a = str.split(':').map(Number); if (!a.length || a.some(isNaN)) return 0; return a.length === 3 ? a[0] * 3600 + a[1] * 60 + a[2] : (a.length === 2 ? a[0] * 60 + a[1] : 0); }
+// 기준 파워 UI 갱신 (입력칸 값 + 존 범위 안내). msg가 있으면 맨 위에 경고색으로 표시
+updateRefPowerUI(msg) {
+const ko = this._isKo(); const p = storage.loadProfile();
+const lb = document.getElementById('label-refpower'), inp = document.getElementById('refpower-input'), btn = document.getElementById('refpower-auto-btn'), info = document.getElementById('refpower-info');
+if (lb) lb.textContent = ko ? '기준 파워' : 'REF POWER';
+if (btn) btn.textContent = ko ? '자동 추정' : 'AUTO ESTIMATE';
+const ref = this.getRefPower();
+if (inp && document.activeElement !== inp) inp.value = ref != null ? ref : '';
+if (!info) return;
+const b = this.powerZoneBounds();
+let html = '';
+if (msg) html += '<div style="color:#ffb74d;">' + msg + '</div>';
+if (ref == null) html += '<div>' + (ko ? 'AUTO · 체중 기준 구간' : 'AUTO · based on body weight') + '</div>';
+else if (p.refPowerNote) html += '<div>' + p.refPowerNote + '</div>';
+if (b) html += '<div>Z1 &lt;' + b[0] + ' · Z2 ' + b[0] + '–' + b[1] + ' · Z3 ' + b[1] + '–' + b[2] + ' · Z4 ' + b[2] + '–' + b[3] + ' · Z5 ' + b[3] + '+ W</div>';
+info.innerHTML = html;
+}
+// 직접 입력 (비우면 AUTO)
+setRefPower(v) {
+const ko = this._isKo(); const p = storage.loadProfile();
+const str = String(v == null ? '' : v).trim();
+if (str === '') { delete p.refPower; delete p.refPowerNote; storage.saveProfile(p); this.updateRefPowerUI(); return; }
+const n = Math.round(Number(str));
+if (!isFinite(n) || n < 50 || n > 600) { this.updateRefPowerUI(ko ? '50~600 W 사이로 입력해 주세요.' : 'Enter a value between 50 and 600 W.'); return; }
+p.refPower = n; delete p.refPowerNote; storage.saveProfile(p); this.updateRefPowerUI();
+}
+// 앱 기록에서 기준 파워 추정: 기록별 100m 구간 파워(diagSplits)로 "가장 센 30분 평균"을 찾는다.
+// 20~30분 구간이면 0.95~1.0 보정, 구간 데이터가 없는 예전 기록은 전체 평균 파워(20분 이상일 때)를 사용.
+estimateRefPower() {
+const hist = storage.loadHistory();
+const factor = (d) => d >= 1800 ? 1 : 0.95 + 0.05 * (d - 1200) / 600;
+let best = null;
+const consider = (w, winSec, r) => { const v = w * factor(winSec); if (isFinite(v) && v >= 50 && v <= 600 && (!best || v > best.w)) best = { w: Math.round(v), winSec: winSec, rec: r }; };
+hist.forEach(r => {
+if (!r || r.activityMode === 'walk') return;
+const segs = []; let prevT = 0;
+(Array.isArray(r.diagSplits) ? r.diagSplits : []).forEach(sp => {
+const t = Number(sp && sp.t_sec);
+if (!isFinite(t) || t <= prevT) return;
+segs.push({ dur: t - prevT, p: (typeof sp.power === 'number' && isFinite(sp.power)) ? sp.power : null });
+prevT = t;
+});
+const n = segs.length;
+if (n >= 10) {
+const cumT = [0], cumPW = [0], cumPT = [0];
+for (let i = 0; i < n; i++) {
+cumT.push(cumT[i] + segs[i].dur);
+cumPW.push(cumPW[i] + (segs[i].p != null ? segs[i].p * segs[i].dur : 0));
+cumPT.push(cumPT[i] + (segs[i].p != null ? segs[i].dur : 0));
+}
+let j = 0;
+for (let i = 0; i < n; i++) {
+if (j < i) j = i;
+while (j < n && cumT[j] - cumT[i] < 1800) j++;
+const wd = cumT[j] - cumT[i];
+if (wd < 1200) break;
+const pt = cumPT[j] - cumPT[i];
+if (pt >= wd * 0.9) consider((cumPW[j] - cumPW[i]) / pt, wd, r);
+}
+} else {
+const durS = this._pzTimeSec(r.time);
+if (typeof r.power === 'number' && durS >= 1200) consider(r.power, durS, r);
+}
+});
+return best;
+}
+autoRefPower() {
+const ko = this._isKo(); const est = this.estimateRefPower();
+if (!est) { this.updateRefPowerUI(ko ? '20분 이상 달린 러닝 기록이 아직 없어요. 직접 입력하거나 기록이 쌓인 뒤 다시 눌러주세요.' : 'No run of 20+ minutes yet. Enter a value manually, or try again after more runs.'); return; }
+const p = storage.loadProfile(); const d = this._pzDate(est.rec); const min = Math.round(est.winSec / 60);
+p.refPower = est.w;
+p.refPowerNote = ko ? ((d ? d + ' 기록 · ' : '') + '최고 ' + min + '분 평균 기준으로 추정') : ('Estimated from ' + (d ? d + ' run · ' : '') + 'best ' + min + '-min average');
+storage.saveProfile(p); this.updateRefPowerUI();
+}
+// 최대심박 UI 갱신 (hrManager는 파일 뒤쪽에서 선언되므로 여기서는 쓰지 않고 같은 공식을 직접 계산)
+updateMaxHrUI(msg) {
+const ko = this._isKo(); const p = storage.loadProfile();
+const lb = document.getElementById('label-maxhr'), inp = document.getElementById('maxhr-input'), btn = document.getElementById('maxhr-auto-btn'), info = document.getElementById('maxhr-info');
+if (lb) lb.textContent = ko ? '최대심박' : 'MAX HR';
+if (btn) btn.textContent = ko ? '자동 추정' : 'AUTO ESTIMATE';
+const m = Number(p.maxHr); const manual = m >= 120 && m <= 230;
+const max = manual ? Math.round(m) : Math.round(208 - 0.7 * (p.age || 30));
+if (inp && document.activeElement !== inp) inp.value = manual ? max : '';
+if (!info) return;
+const b = [0.60, 0.70, 0.80, 0.90].map(f => Math.round(max * f));
+let html = '';
+if (msg) html += '<div style="color:#ffb74d;">' + msg + '</div>';
+if (!manual) html += '<div>' + (ko ? ('AUTO · 나이로 계산 (' + max + ' bpm)') : ('AUTO · calculated from age (' + max + ' bpm)')) + '</div>';
+else if (p.maxHrNote) html += '<div>' + p.maxHrNote + '</div>';
+html += '<div>Z1 &lt;' + b[0] + ' · Z2 ' + b[0] + '–' + b[1] + ' · Z3 ' + b[1] + '–' + b[2] + ' · Z4 ' + b[2] + '–' + b[3] + ' · Z5 ' + b[3] + '+ bpm</div>';
+info.innerHTML = html;
+}
+setMaxHrInput(v) {
+const ko = this._isKo(); const p = storage.loadProfile();
+const str = String(v == null ? '' : v).trim();
+const done = () => { this.updateMaxHrUI(); try { if (typeof hrManager !== 'undefined' && hrManager.updateZoneRanges) hrManager.updateZoneRanges(); } catch (e) {} };
+if (str === '') { delete p.maxHr; delete p.maxHrNote; storage.saveProfile(p); done(); return; }
+const n = Math.round(Number(str));
+if (!isFinite(n) || n < 120 || n > 230) { this.updateMaxHrUI(ko ? '120~230 bpm 사이로 입력해 주세요.' : 'Enter a value between 120 and 230 bpm.'); return; }
+p.maxHr = n; delete p.maxHrNote; storage.saveProfile(p); done();
+}
+// 앱 기록에서 최대심박 추정: 저장된 기록 중 가장 높았던 최고 심박
+estimateMaxHr() {
+const hist = storage.loadHistory(); let best = null;
+hist.forEach(r => { const m = Number(r && r.maxHr); if (m >= 120 && m <= 230 && (!best || m > best.v)) best = { v: Math.round(m), rec: r }; });
+return best;
+}
+autoMaxHr() {
+const ko = this._isKo(); const est = this.estimateMaxHr();
+if (!est) { this.updateMaxHrUI(ko ? '심박 기록이 아직 없어요. 직접 입력하거나 심박계로 달린 뒤 다시 눌러주세요.' : 'No heart rate records yet. Enter a value manually, or try again after a run with a heart rate monitor.'); return; }
+const p = storage.loadProfile(); const d = this._pzDate(est.rec);
+p.maxHr = est.v;
+p.maxHrNote = ko ? ((d ? d + ' ' : '') + '기록상 최고 심박 · 전력으로 뛴 적이 없으면 실제 최대심박보다 낮을 수 있어요') : ('Highest HR in your records' + (d ? ' (' + d + ')' : '') + ' · may be lower than your true max if you haven’t run all-out');
+storage.saveProfile(p);
+this.updateMaxHrUI();
+try { if (typeof hrManager !== 'undefined' && hrManager.updateZoneRanges) hrManager.updateZoneRanges(); } catch (e) {}
+}
+
 // [추가] 기기 착용 위치 설정 + 센서 프로파일 즉시 적용
 setDevicePos(pos) {
 const p = storage.loadProfile();
@@ -9923,7 +10096,9 @@ if (r.stride) {
 return '<div class="h-det-box"><div class="h-det-label">' + t.stride + '</div><div class="h-det-val u-color-dddddd">' + strideVal + ' <span class="u-font-size-fs-xxs">M</span></div></div>';
 })()) +
 // [수정] 순서: ... GCT, FLIGHT, STRIDE, POWER, ALT(맨 끝)
-'<div class="h-det-box lk-pow"><div class="h-det-label">' + t.powerLabel + '</div><div class="h-det-val" style="color:' + this.getPowerColor(r.powerWkg) + '">' + (r.power != null ? r.power : '--') + ' <span class="u-font-size-fs-xxs">W</span></div></div>' +
+'<div class="h-det-box lk-pow"><div class="h-det-label">' + t.powerLabel + '</div><div class="h-det-val" style="color:' + this.getPowerColor(r.powerWkg, r.power) + '">' + (r.power != null ? r.power : '--') + ' <span class="u-font-size-fs-xxs">W</span></div></div>' +
+// [추가 2026-12-16] 파워 존 박스 (심박 존 박스와 같은 방식). POWER와 같은 PRO 잠금(lk-pow)을 따른다.
+'<div class="h-det-box lk-pow"><div class="h-det-label">' + (t.powerZoneLabel || 'POWER ZONE') + '</div><div class="h-det-val" style="color:' + this.getPowerColor(r.powerWkg, r.power) + '">' + (function () { const _z = ui.getPowerZone(r.powerWkg, r.power); return _z != null ? ('Z' + _z) : '--'; })() + '</div></div>' +
 '<div class="h-det-box"><div class="h-det-label">' + (t.alt || 'ALT') + '</div><div class="h-det-val u-color-dddddd">' + (r.alt || '0') + ' <span class="u-font-size-fs-xxs">M</span></div></div>' +
 // [신규 2026-11-03] ALT CHANGE (ETC에서 이동) — ALT 옆 빈 칸
 '<div class="h-det-box"><div class="h-det-label">' + t.altChange + '</div><div class="h-det-val u-color-dddddd">' + ((r.splits && r.splits.length > 0) ? r.splits.reduce((sum,s)=>sum+Math.max(0,s.altDiff||0),0) : 0) + ' <span class="u-font-size-fs-xxs">M</span></div></div>' +
@@ -11280,7 +11455,7 @@ paceComment = totalSec < 300 ? t.diagPaceFast
 let powerComment = '';
 let powerZoneDisplay = '--'; // [신규] HR 카드와 동일하게 파워 카드에도 존(Z1~Z5) 표시
 if (r.power != null && r.powerWkg != null) {
-const _pz = this.getPowerZone(r.powerWkg);
+const _pz = this.getPowerZone(r.powerWkg, r.power);
 powerComment = (_pz != null && _pz <= 2) ? t.diagPowerLow
 : (_pz === 3) ? t.diagPowerModerate
 : t.diagPowerHigh;
@@ -11461,7 +11636,7 @@ contentArea.innerHTML =
 '<div style="font-size:var(--fs-xs); color:#999; margin-top:8px; line-height:1.6;">' + (t.diagLeanDiagramDesc || '') + '</div>' +
 '</div></div>'
 : '') +
-'<div class="diag-card lk-pow"><div class="diag-label">' + (t.powerLabel || "POWER") + '</div><div class="diag-val-group"><div class="diag-main-val" style="color:' + this.getPowerColor(r.powerWkg) + '">' + (r.power != null ? r.power : '--') + (powerPeakForDiag != null ? (' / ' + powerPeakForDiag) : '') + ' <span class="c44">W</span></div><div class="diag-ref">' + (t.powerZoneLabel || 'POWER ZONE') + ': ' + powerZoneDisplay + '</div></div><div class="diag-tip">' + powerComment + '</div>' + _wrapGraph('power', powerSparkSvg, diagAxisLabelsHtml) + '</div>' +
+'<div class="diag-card lk-pow"><div class="diag-label">' + (t.powerLabel || "POWER") + '</div><div class="diag-val-group"><div class="diag-main-val" style="color:' + this.getPowerColor(r.powerWkg, r.power) + '">' + (r.power != null ? r.power : '--') + (powerPeakForDiag != null ? (' / ' + powerPeakForDiag) : '') + ' <span class="c44">W</span></div><div class="diag-ref">' + (t.powerZoneLabel || 'POWER ZONE') + ': ' + powerZoneDisplay + '</div></div><div class="diag-tip">' + powerComment + '</div>' + _wrapGraph('power', powerSparkSvg, diagAxisLabelsHtml) + '</div>' +
 '<div class="diag-card"><div class="diag-label">' + (t.diagHrLabel) + '</div><div class="diag-val-group"><div class="diag-main-val" style="color:' + hrColor + '">' + hrMainVal + '</div><div class="diag-ref">' + t.hrZoneLabel + ': ' + hrZoneDisplay + '</div></div><div class="diag-tip">' + hrComment + '</div>' + _wrapGraph('hr', hrSparkSvg, diagAxisLabelsHtml + hrNoteHtml) + '</div>' +
 eiCardHtml +
 vo2CardHtml +
