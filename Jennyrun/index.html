@@ -1018,6 +1018,7 @@ body.not-admin #raw-capture-box { display:none !important; }
 .gs-bar { height:6px; border-radius:3px; background:#2a2a2a; margin-top:4px; overflow:hidden; }
 .gs-bar > i { display:block; height:100%; background:var(--primary); }
 body.prem-lock-stats #stat-filter-monthly::after, body.prem-lock-stats #stat-filter-yearly::after { content:' PRO'; font-size:.7em; color:var(--pro); font-weight:800; margin-left:3px; }
+body.prem-lock-stats .period-go.pg-lock::after { content:' PRO'; font-size:.7em; color:var(--pro); font-weight:800; margin-left:3px; } /* [신규 2026-12-21] 통계 홈 기간 버튼 */
 #settings-calib-area.premium-locked-area > *:not(.premium-banner):not(#calib-garmin-entry) { opacity: .35; pointer-events: none; }
 #settings-data-calib-area.premium-locked-area > *:not(.premium-banner) { opacity: .35; pointer-events: none; } /* [추가 2026-12-17] */
 /* [수정 2026-12-06] 빨간색(오류처럼 보임) -> 다른 PRO 표시와 같은 금색(#ffcc66), 누르면 PRO란? 화면 */
@@ -10909,8 +10910,15 @@ this.updateHistoryList();
 this.updateTotalStats();
 }
 // [신규] TOTAL 홈 ↔ 상세 전환
-openStatDetail(type) {
+openStatDetail(type, filter) {
 this.totalViewMode = 'detail';
+// [수정 2026-12-21] filter(weekly/monthly/yearly)를 주면 그 기간 탭으로 바로 연다. 월간·연간이 PRO 잠금이면 안내를 띄우고 주간으로 연다.
+if (filter) {
+try { if (filter !== 'weekly' && premium.isStatsLocked()) { premium.openProInfo(); filter = 'weekly'; } } catch (e) {}
+this.currentStatFilter = filter; this._barSel = null;
+document.querySelectorAll('#stat-period-nav .stat-filter-btn').forEach(btn => btn.classList.remove('active'));
+const _fb = document.getElementById('stat-filter-' + filter); if (_fb) _fb.classList.add('active');
+}
 this.changeStatActivityType(type); // 내부에서 updateTotalStats() 호출
 }
 closeStatDetail() {
@@ -10953,6 +10961,11 @@ let html = '<div class="today-hero">' +
 '</div>' +
 (heroRows.length === 0 ? '<div class="th-empty">' + (isKo ? '오늘은 아직 뛴 기록이 없어요' : 'No runs yet today') + '</div>' : '') +
 '</div>';
+// [신규 2026-12-21] 통계 홈에서 주간/월간/연간 상세로 바로 가는 버튼 (전체 러닝 기준)
+const _pgStyle = 'border-color:rgba(0,255,136,0.4);color:var(--primary);background:rgba(0,255,136,0.05);';
+const _pgBtn = (f, ko, en, lock) => '<button class="stat-filter-btn period-go' + (lock ? ' pg-lock' : '') + '" style="' + _pgStyle + '" onclick="ui.openStatDetail(\'all\',\'' + f + '\')">' + (isKo ? ko : en) + '</button>';
+html += '<div class="stats-section-title">' + (isKo ? '기간별 통계 · 전체 러닝' : 'STATS BY PERIOD · ALL RUN') + '</div>' +
+'<div class="stat-filter-nav" style="padding:0 0 6px 0;">' + _pgBtn('weekly', '주간 통계', 'WEEKLY', false) + _pgBtn('monthly', '월간 통계', 'MONTHLY', true) + _pgBtn('yearly', '연간 통계', 'YEARLY', true) + '</div>';
 html += '<div class="stats-section-title">' + (isKo ? '종목별 · 오늘' : 'BY ACTIVITY · TODAY') + '</div>';
 let gridHtml = '', allDist = 0;
 types.forEach(([key, name]) => {
@@ -10991,11 +11004,12 @@ const _ws = new Date(now); _ws.setHours(0, 0, 0, 0); _ws.setDate(_ws.getDate() -
 const _pws = new Date(_ws); _pws.setDate(_pws.getDate() - 7);
 const _pnow = new Date(now); _pnow.setDate(_pnow.getDate() - 7);
 const _wk = { d: 0, n: 0, pd: 0 }, _cw = { d: 0, n: 0, pd: 0 };
+const _t0 = new Date(now); _t0.setHours(0, 0, 0, 0); // [수정 2026-12-21] '최근 7일'은 상세 WEEKLY와 같은 달력 날짜 기준(오늘 포함 7일)
 hAll.forEach(r => {
 if (!inType(r, 'all')) return;
 const _rd = this.parseRecordDate(r.date); if (isNaN(_rd.getTime())) return;
-const _age = Math.max(0, (now - _rd) / 86400000), _ds = parseFloat(r.dist) || 0;
-if (_age <= 7) { _wk.d += _ds; _wk.n++; } else if (_age <= 14) { _wk.pd += _ds; }
+const _dd = Math.round((_t0 - new Date(_rd.getFullYear(), _rd.getMonth(), _rd.getDate())) / 86400000), _ds = parseFloat(r.dist) || 0;
+if (_dd < 7) { _wk.d += _ds; _wk.n++; } else if (_dd < 14) { _wk.pd += _ds; }
 if (_rd >= _ws && _rd <= now) { _cw.d += _ds; _cw.n++; } else if (_rd >= _pws && _rd <= _pnow) { _cw.pd += _ds; }
 });
 const _wRow = (label, o, sub) => {
