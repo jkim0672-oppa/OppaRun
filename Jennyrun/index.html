@@ -1693,11 +1693,15 @@ flex-wrap: wrap; justify-content: center; white-space: nowrap;
 .bar-chart { background: var(--card-bg); border-radius: 12px; padding: 16px 8px 10px; display: flex; align-items: flex-end; gap: 4px; height: 130px; }
 .bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
 .bar-val { font-size:var(--fs-xxs); color: var(--text-dim); font-weight: 800; margin-bottom: 4px; white-space: nowrap; height: 11px; }
-.bar { width: 65%; background: #2a2a2a; border-radius: 3px 3px 0 0; transition: height .3s; }
+.bar { width: 65%; background: #2a2a2a; border-radius: 3px 3px 0 0; transition: height .3s; flex: none; }
+/* [수정 2026-12-21] 막대 높이 정직화: 값 숫자+막대를 .bar-track 안에 넣고 막대 높이를 (트랙 높이 - 숫자 15px) 기준 %로 계산. 예전엔 칸 전체 %라 큰 막대가 flex로 눌려 격차가 작아 보였음 */
+.bar-track { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.bar-track .bar-val { flex: none; }
 .bar.hl { background: var(--primary); }
 .bar.on { background: rgba(0,255,136,0.38); }
 .bar-label { font-size:var(--fs-xxs); color: var(--text-dim); font-weight: 800; margin-top: 6px; white-space: nowrap; }
 .bar-label.hl { color: var(--primary); }
+.bar-label .bar-yr { display: block; font-size: 9px; font-weight: 700; opacity: 0.75; line-height: 1.1; margin-top: 1px; }
 /* [추가] 막대그래프 좌우 스크롤: 화면에는 --n 칸이 보이고 나머지(지난 기록)는 왼쪽으로 스와이프 */
 .bar-chart.scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .bar-chart.scroll::-webkit-scrollbar { display: none; }
@@ -1719,6 +1723,8 @@ flex-wrap: wrap; justify-content: center; white-space: nowrap;
 .heatmap-wrap { padding: 2px 0 10px; }
 .heatmap-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); grid-auto-columns: 1fr; gap: 3px; width: 100%; } /* [수정] gap 4px→3px */
 .heatmap-cell { width: 100%; aspect-ratio: 1; border-radius: 3px; background: #1c1c1c; border: 1px solid #262626; }
+.heatmap-grid .hm-lbl { font-size: 9px; font-weight: 800; color: #777; line-height: 1; white-space: nowrap; overflow: visible; display: flex; align-items: center; }
+.heatmap-grid .hm-mon { align-items: flex-end; }
 .heatmap-cell.hm-empty { background: transparent; border-color: transparent; }
 .heatmap-cell.hm-l1 { background: rgba(0,255,136,0.32); border-color: rgba(0,255,136,0.32); }
 .heatmap-cell.hm-l2 { background: rgba(0,255,136,0.62); border-color: rgba(0,255,136,0.62); }
@@ -6928,17 +6934,23 @@ const isKo = (storage.getLang() === 'ko');
 const pts = o.pts || [];
 const n = pts.length;
 if (n === 0) return '';
-const titleHtml = '<div class="stats-section-title">' + o.title + (o.periodText ? ' \u00b7 ' + o.periodText : '') + ' \u00b7 ' + n + (isKo ? '회' : (n === 1 ? ' run' : ' runs')) + '</div>';
+const titleHtml = '<div class="stats-section-title">' + o.title + (o.periodText ? ' \u00b7 ' + o.periodText : '') + ' \u00b7 ' + ((o.totalN && o.totalN > n) ? (isKo ? (n + '/' + o.totalN + '회') : (n + ' of ' + o.totalN + ' runs')) : (n + (isKo ? '회' : (n === 1 ? ' run' : ' runs')))) + '</div>';
 if (n < 3) return titleHtml + '<div class="card" style="padding:12px 14px;height:auto;color:#888;font-size:var(--fs-xs);text-align:center;">' + (t.statTrendNeed || '').replace('{n}', n) + '</div>';
 const vs = pts.map(p => p.v);
 const win = n >= 60 ? 14 : (n >= 14 ? 7 : 3);
 const ma = vs.map((v, i) => { const seg = vs.slice(Math.max(0, i - win + 1), i + 1); return seg.reduce((a, b) => a + b, 0) / seg.length; });
+// [수정 2026-12-21] 이동평균 시작부 튐 방지: 14회 이상이면 첫 (win-1)개는 표본이 모자라 한두 점에 휘둘리므로 선을 그리지 않고, 첫 완전한 평균값 위치에서 선이 시작됨
+const maS = n >= 14 ? Math.min(win, n) - 1 : 0;
+for (let i = 0; i < maS; i++) ma[i] = ma[maS];
 const k = Math.max(1, Math.min(win, Math.floor(n / 2)));
 const avgOf = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
 const a0 = avgOf(vs.slice(0, k)), a1 = avgOf(vs.slice(-k));
 const W = 300, H = 130, padL = 32, padR = 12, padT = 16, padB = 14;
 const all = vs.concat(ma);
-let vMin = Infinity, vMax = -Infinity; all.forEach(v => { if (v < vMin) vMin = v; if (v > vMax) vMax = v; });
+// [수정 2026-12-21] 축 범위: 점 하나(아웃라이어) 때문에 축이 늘어나 변화가 납작해지던 문제. 14회 이상이면 점은 하위/상위 5% 를 제외한 범위로 계산하고 이동평균선은 전부 포함. 범위 밖 점은 그래프 가장자리에 붙여서 그림
+const sortedVs = vs.slice().sort((a, b) => a - b);
+const cutN = n >= 14 ? Math.floor(n * 0.05) : 0;
+let vMin = Math.min(sortedVs[cutN], Math.min.apply(null, ma)), vMax = Math.max(sortedVs[n - 1 - cutN], Math.max.apply(null, ma));
 const center = (vMin + vMax) / 2;
 const span = Math.max(vMax - vMin + o.padAdd, o.minSpan); // 최소 폭 고정 → 작은 변화는 평평하게, 큰 변화는 확실히 보임(모든 탭 동일 기준)
 const u = o.tickStep;
@@ -6953,8 +6965,9 @@ const grid = [hi, mid, lo].map(g =>
 const baseline = '<line x1="' + padL + '" y1="' + y(a0).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y(a0).toFixed(1) + '" stroke="#888" stroke-width="0.8" stroke-dasharray="3 3"/>';
 const seg = (i0, i1, v) => '<line x1="' + (x(i0) - 4).toFixed(1) + '" y1="' + y(v).toFixed(1) + '" x2="' + (x(i1) + 4).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-opacity="0.85"/>';
 const dr = n > 40 ? 1.6 : (n > 20 ? 2.2 : 2.8);
-const dots = vs.map((v, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="' + dr + '" fill="' + o.color + '" fill-opacity="0.45"/>').join('');
-const maPath = ma.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+const yDot = v => Math.min(H - padB, Math.max(padT, y(v)));
+const dots = vs.map((v, i) => '<circle cx="' + x(i).toFixed(1) + '" cy="' + yDot(v).toFixed(1) + '" r="' + dr + '" fill="' + o.color + '" fill-opacity="0.45"/>').join('');
+const maPath = ma.slice(maS).map((v, j) => (j ? 'L' : 'M') + x(j + maS).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
 // 값 라벨은 흰 막대의 위/아래 중 선·점과 덜 겹치는 쪽에 놓는다(이동평균선을 촘촘히 샘플링해서 비교).
 const lblPos = (v, ax, anchor, txt) => {
 const w = txt.length * 6.2, x0 = anchor === 'start' ? ax : ax - w, x1 = x0 + w;
@@ -6987,25 +7000,32 @@ return titleHtml +
 '<div style="display:flex;justify-content:center;align-items:baseline;gap:8px;width:100%;margin-bottom:6px;">' +
 '<span style="color:#ccc;">' + a0.toFixed(o.valDec) + ' \u2192 <b style="color:#fff;">' + a1.toFixed(o.valDec) + '</b></span>' +
 '<span style="color:' + deltaColor + ';font-weight:700;">' + deltaTxt + '</span>' +
-(flat ? '<span style="color:#aaa;font-size:var(--fs-xxs);">' + (isKo ? '유지' : 'flat') + '</span>' : '') + '</div>' +
+(flat ? '<span style="color:#aaa;font-size:var(--fs-xxs);">' + (isKo ? '유지' : 'flat') + '</span>' : '') +
+(note.trim() ? '<span onclick="var n=this.parentNode.parentNode.querySelector(\'.trend-note\');n.style.display=(n.style.display===\'block\'?\'none\':\'block\');" style="color:#888;font-size:var(--fs-sm);cursor:pointer;padding:2px 8px;">\u24d8</span>' : '') + '</div>' +
 '<div style="position:relative;width:100%;padding-top:' + (H / W * 100).toFixed(2) + '%;"><svg viewBox="0 0 ' + W + ' ' + H + '" style="position:absolute;left:0;top:0;width:100%;height:100%;display:block;">' + grid + baseline + dots +
 '<path d="' + maPath + '" fill="none" stroke="' + o.color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' +
 '<circle cx="' + x(n - 1).toFixed(1) + '" cy="' + y(ma[n - 1]).toFixed(1) + '" r="4" fill="' + o.color + '"/>' +
 seg(0, k - 1, a0) + seg(n - k, n - 1, a1) + lblFirst + lblLast + '</svg></div>' +
 '<div style="display:flex;justify-content:space-between;width:100%;color:#888;font-size:var(--fs-xxs);margin-top:4px;padding-left:' + padL + 'px;"><span>' + fmtD(pts[0].d) + '</span><span>' + fmtD(pts[n - 1].d) + '</span></div>' +
-(note.trim() ? '<div style="color:#888;font-size:var(--fs-xxs);margin-top:4px;">' + note + '</div>' : '') + '</div>';
+(note.trim() ? '<div class="trend-note" style="display:none;color:#888;font-size:var(--fs-xxs);margin-top:6px;">' + note + '</div>' : '') + '</div>';
 }
 // [신규 2026-11-08] 통계 화면 EI 추세. 심박이 있는 러닝만 사용. (2026-12-20: 공용 카드로 교체, 기간 전체 사용)
 buildEiTrendHtml(list, t, periodText, extraNote) {
 const pts = (list || []).filter(function (r) { return (r.activityMode || 'run') !== 'walk'; })
 .map(function (r) { return { id: r.id, d: r.date, v: calcRecordEI(r) }; })
 .filter(function (p) { return p.v != null; }).sort(function (a, b) { return a.id - b.id; });
-return this.buildTrendCardHtml({ t: t, title: t.statEiTrend || 'EFFICIENCY INDEX TREND', pts: pts, color: '#ba68c8', mode: 'pct', valDec: 2, tickDec: 2, tickStep: 0.05, minSpan: 0.2, padAdd: 0.04, periodText: periodText, extraNote: extraNote });
+// [수정 2026-12-21] 제목에 '사용한 회수/전체 회수' 표시, 제외 기준은 ⓘ 설명에 추가
+const _koE = (storage.getLang() === 'ko');
+const _totE = (list || []).filter(function (r) { return (r.activityMode || 'run') !== 'walk'; }).length;
+const _exE = _koE ? '심박 데이터가 없는 기록은 제외돼요.' : 'Runs without heart rate data are excluded.';
+return this.buildTrendCardHtml({ t: t, title: t.statEiTrend || 'EFFICIENCY INDEX TREND', pts: pts, totalN: _totE, color: '#ba68c8', mode: 'pct', valDec: 2, tickDec: 2, tickStep: 0.05, minSpan: 0.2, padAdd: 0.04, periodText: periodText, extraNote: ((extraNote ? extraNote + ' ' : '') + _exE) });
 }
 // [신규] TOTAL(통계) 탭용 VO2max 추이. 10분·1km 이상 기록만(getVo2Official). (2026-12-20: 공용 카드로 교체, 기간 전체 사용)
 buildVo2TrendHtml(list, t, periodText, extraNote) {
 const pts = (list || []).map(r => ({ id: r.id, d: r.date, v: this.getVo2Official(r) })).filter(p => p.v != null).sort((a, b) => a.id - b.id);
-return this.buildTrendCardHtml({ t: t, title: t.statVo2Trend || 'VO2MAX TREND', pts: pts, color: '#00ff88', mode: 'abs', valDec: 1, tickDec: 0, tickStep: 1, minSpan: 6, padAdd: 2, periodText: periodText, extraNote: extraNote });
+const _koV = (storage.getLang() === 'ko');
+const _exV = _koV ? '10분 이상 · 1km 이상 기록만 계산해요.' : 'Only runs of 10+ min and 1+ km are counted.';
+return this.buildTrendCardHtml({ t: t, title: t.statVo2Trend || 'VO2MAX TREND', pts: pts, totalN: (list || []).length, color: '#00ff88', mode: 'abs', valDec: 1, tickDec: 0, tickStep: 1, minSpan: 6, padAdd: 2, periodText: periodText, extraNote: ((extraNote ? extraNote + ' ' : '') + _exV) });
 }
 // [신규] 러닝 파워(와트) 추정 유틸 — 실측 센서값이 아니라 ACSM 러닝 대사공식(VO2) 기반 추정치.
 // VO2(ml/kg/min) = 3.5 + 0.2*속도(m/min) + 0.9*속도(m/min)*경사(비율) 로 산소소비량을 구하고,
@@ -10344,7 +10364,9 @@ return { current, longest, daySet };
 }
 // [수정 2026-08-02] 네모박스가 너무 크다는 피드백으로 70일(10주)→112일(16주)로 늘려 칸을 더 작게.
 // GitHub 잔디 스타일. 주(열) x 요일(행) 배치.
-buildHeatmapHtml(h, isKo) {
+buildHeatmapHtml(h, isKo, weeks) {
+// [수정 2026-12-21] 기간별로 길이를 다르게(월간 12주 / 연간 26주) + 왼쪽 요일 라벨 + 위쪽 월 라벨. 예전엔 월간·연간이 똑같은 16주였음
+weeks = weeks || 16;
 const _hmUnit = this.currentUnit === 'km' ? 'km' : 'mi';
 const _hmConv = v => this.currentUnit === 'km' ? v : (v * 0.621371);
 const distByDay = {};
@@ -10354,25 +10376,32 @@ if (isNaN(d.getTime())) return;
 const key = this.dayKey(d);
 distByDay[key] = (distByDay[key] || 0) + (parseFloat(r.dist) || 0);
 });
-const totalDays = 112;
 const today = new Date(); today.setHours(0,0,0,0);
-const start = new Date(today); start.setDate(start.getDate() - (totalDays - 1));
-const startPad = start.getDay();
-let cellsHtml = '';
-for (let i = 0; i < startPad; i++) cellsHtml += '<div class="heatmap-cell hm-empty"></div>';
-for (let i = 0; i < totalDays; i++) {
-const d = new Date(start); d.setDate(d.getDate() + i);
-const key = this.dayKey(d);
-const dist = distByDay[key] || 0;
+const wk0 = new Date(today); wk0.setDate(wk0.getDate() - today.getDay() - (weeks - 1) * 7); // 첫 주의 일요일
+const dayAt = (w, d) => { const x = new Date(wk0); x.setDate(x.getDate() + w * 7 + d); return x; };
+const monEn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const monTxt = m => isKo ? ((m + 1) + '월') : monEn[m];
+const lbl = new Array(weeks).fill(null);
+for (let w = 0; w < weeks; w++) for (let d = 0; d < 7; d++) { const x = dayAt(w, d); if (x <= today && x.getDate() === 1) lbl[w] = x.getMonth(); }
+if (lbl[0] === null) { let nx = lbl.findIndex(v => v !== null); if (nx === -1 || nx >= 3) lbl[0] = dayAt(0, 6).getMonth(); }
+const wdTxt = isKo ? ['', '월', '', '수', '', '금', ''] : ['', 'M', '', 'W', '', 'F', ''];
+let cellsHtml = '<div class="hm-lbl"></div>' + wdTxt.map(x => '<div class="hm-lbl hm-wd">' + x + '</div>').join('');
+for (let w = 0; w < weeks; w++) {
+cellsHtml += '<div class="hm-lbl hm-mon">' + (lbl[w] === null ? '' : monTxt(lbl[w])) + '</div>';
+for (let d = 0; d < 7; d++) {
+const x = dayAt(w, d);
+if (x > today) { cellsHtml += '<div class="heatmap-cell hm-empty"></div>'; continue; }
+const dist = distByDay[this.dayKey(x)] || 0;
 let cls = 'heatmap-cell';
 if (dist > 0 && dist < 3) cls += ' hm-l1';
 else if (dist >= 3 && dist < 6) cls += ' hm-l2';
 else if (dist >= 6) cls += ' hm-l3';
-const dateLabel = (d.getMonth()+1) + '/' + d.getDate();
+const dateLabel = (x.getMonth()+1) + '/' + x.getDate();
 const title = dateLabel + (dist > 0 ? (' \u00b7 ' + _hmConv(dist).toFixed(2) + ' ' + _hmUnit) : (isKo ? ' \u00b7 기록 없음' : ' \u00b7 No run'));
 cellsHtml += '<div class="' + cls + '" title="' + title + '" data-t="' + title + '" onclick="ui.showHeatmapInfo(this)"></div>';
 }
-return '<div class="heatmap-wrap"><div class="heatmap-grid">' + cellsHtml + '</div>'
+}
+return '<div class="heatmap-wrap"><div class="heatmap-grid" style="grid-template-columns:16px repeat(' + weeks + ',1fr);grid-template-rows:12px repeat(7,1fr);grid-auto-columns:auto;">' + cellsHtml + '</div>'
 + '<div id="heatmap-info" style="color:#888;font-size:var(--fs-xxs);text-align:center;margin-top:6px;min-height:1.2em;">' + (isKo ? '칸을 누르면 날짜와 거리가 보여요' : 'Tap a square to see the date and distance') + '</div>'
 + '<div class="heatmap-legend">' + (isKo ? '적음' : 'Less')
 + ' <div class="heatmap-cell"></div><div class="heatmap-cell hm-l1"></div><div class="heatmap-cell hm-l2"></div><div class="heatmap-cell hm-l3"></div> '
@@ -10480,7 +10509,11 @@ if (isNaN(d.getTime())) return;
 const monthsAgo = (nowY*12+nowM) - (d.getFullYear()*12+d.getMonth());
 if (monthsAgo >= 0 && monthsAgo < M) { monthSums[M-1-monthsAgo] += parseFloat(r.dist) || 0; monthIds[M-1-monthsAgo].push(r.id); }
 });
-bars = monthSums.map((v, idx) => ({ label: monthLabels[idx], val: v, hl: idx === M - 1, ids: monthIds[idx] }));
+// [수정 2026-12-21] 연간: 월은 크게, 연도('26)는 1월과 맨 왼쪽 칸에만 작게 아래 줄에 표시. 예전 '26.7' 표기는 막대 위 값(26.7km)처럼 보여 헷갈렸음. label(세부목록 제목용)은 그대로 유지
+bars = monthSums.map((v, idx) => {
+const md = new Date(nowY, nowM - (M - 1 - idx), 1);
+return { label: monthLabels[idx], mon: (md.getMonth() + 1), yr: (md.getMonth() === 0 || idx === 0) ? ("'" + (md.getFullYear() % 100)) : '', val: v, hl: idx === M - 1, ids: monthIds[idx] };
+});
 }
 const maxVal = Math.max.apply(null, bars.map(b => b.val).concat([0.1]));
 const toUnit = v => this.currentUnit === 'km' ? v : (v * 0.621371);
@@ -10489,15 +10522,17 @@ this._barIds = bars.map(b => b.ids);
 this._barLabels = bars.map(b => b.label);
 if (this._barSel == null || !this._barIds[this._barSel] || this._barIds[this._barSel].length === 0) this._barSel = null;
 const barsHtml = bars.map((b, bi) => {
-const hPct = Math.max(4, Math.round((b.val / maxVal) * 100));
+const hPct = b.val > 0 ? Math.max(3, (b.val / maxVal) * 100) : 2; // [수정 2026-12-21] 반올림 제거: 값이 있으면 정확한 비율(너무 작을 때만 최소 3%)
 return '<div class="bar-col' + (b.ids.length ? ' tap' : '') + (this._barSel === bi ? ' sel' : '') + '"' + (b.ids.length ? ' onclick="ui.toggleBarDetail(' + bi + ')"' : '') + '>' +
+'<div class="bar-track">' +
 '<div class="bar-val">' + (b.val > 0 ? toUnit(b.val).toFixed(1) : '') + '</div>' +
-'<div class="bar ' + (b.hl ? 'hl' : (b.val > 0 ? 'on' : '')) + '" style="height:' + hPct + '%;"></div>' +
-'<div class="bar-label ' + (b.hl ? 'hl' : '') + '">' + b.label + '</div>' +
+'<div class="bar ' + (b.hl ? 'hl' : (b.val > 0 ? 'on' : '')) + '" style="height:calc((100% - 15px) * ' + (hPct / 100) + ');"></div>' +
+'</div>' +
+'<div class="bar-label ' + (b.hl ? 'hl' : '') + '">' + (b.mon !== undefined ? (b.mon + '<span class="bar-yr">' + (b.yr || '&nbsp;') + '</span>') : b.label) + '</div>' +
 '</div>';
 }).join('');
 return '<div class="stats-section-title">' + (t['chartTitle' + cap] || '') + ' <span style="text-transform:none;">(' + (this.currentUnit === 'km' ? 'km' : 'mi') + ')</span></div>' +
-'<div class="bar-chart scroll" style="--n:' + visible + ';">' + barsHtml + '</div>' +
+'<div class="bar-chart scroll" style="--n:' + visible + ';' + (bars.length && bars[0].mon !== undefined ? ' height:142px;' : '') + '">' + barsHtml + '</div>' +
 '<div class="bar-detail" id="bar-detail">' + this.buildBarDetailInner(this._barSel) + '</div>';
 }
 // [추가] 막대 세부정보 영역 내용 (선택 없으면 빈 문자열)
@@ -10697,11 +10732,17 @@ const n = pts.length, vs = pts.map(p => p.v);
 const vMin = Math.min.apply(null, vs), vMax = Math.max.apply(null, vs);
 // [수정 2026-11-05] 세로축 고정: 3~12분/km (mi 단위면 같은 구간을 환산). 기록이 바뀌어도 출렁임 폭이 일정하다.
 // 'expand' = 범위 밖 기록이 있으면 3분 단위로 축을 넓힘 / 'clip' = 범위 끝에 붙이고 속이 빈 점 + "12+" 로 표시
-const PACE_AXIS_MODE = 'expand';
+// [수정 2026-12-21] 'fit' = 데이터에 맞춰 축 자동 조정(위아래 30초 여유, 최소 3분 폭, 눈금은 분 단위). 예전 고정 3~12분은 'expand' 로 바꾸면 복원
+const PACE_AXIS_MODE = 'fit';
 const uf = mi ? 1.609344 : 1;
 let lo = 180 * uf, hi = 720 * uf;
 let axisMode = PACE_AXIS_MODE;
 if (axisMode === 'clip' && vMin > hi) axisMode = 'expand'; // 전부 12분보다 느리면 바닥에 붙은 선만 남으므로 자동 확장
+if (axisMode === 'fit') {
+let fa = vMin - 30, fb = vMax + 30;
+if (fb - fa < 180) { const fc = (fa + fb) / 2; fa = fc - 90; fb = fc + 90; }
+lo = Math.max(0, Math.floor(fa / 60) * 60); hi = Math.ceil(fb / 60) * 60;
+}
 if (axisMode === 'expand') {
 if (vMax > hi) hi = Math.ceil((vMax - 0.01) / (180 * uf)) * (180 * uf);
 if (vMin < lo) lo = Math.floor((vMin + 0.01) / (60 * uf)) * (60 * uf);
@@ -11095,7 +11136,7 @@ const extraHtml =
 ? '<div class="card"><div class="label">' + t.stepsLabel + '</div><div class="value">' + bestStepsDisplay + '</div></div>'
 : '<div class="card"><div class="label">' + t.prBestCadence + '</div><div class="value">' + bestCadenceDisplay + '</div></div>') +
 '</div>' +
-(this.currentStatFilter === 'weekly' ? '' : ('<div class="stats-section-title">' + t.heatmapSectionTitle + '</div>' + this.buildHeatmapHtml(h, isKoStats)));
+(this.currentStatFilter === 'weekly' ? '' : (function (self, wk) { return '<div class="stats-section-title">' + t.heatmapSectionTitle + ' \u00b7 ' + (isKoStats ? ('최근 ' + wk + '주') : ('LAST ' + wk + ' WEEKS')) + '</div>' + self.buildHeatmapHtml(h, isKoStats, wk); })(this, this.currentStatFilter === 'yearly' ? 26 : 12));
 if (filteredHistory.length === 0) {
 this.dom.totalStatsContainer.innerHTML = todayHtml + '<div style="text-align:center; padding:30px; color:#999; font-weight:900;">' + t.noRec + '</div>' + barHtml + extraHtml + (statType === 'all' ? this.buildModeSplitHtml(filteredHistory, t) : this.buildPositionStatsHtml(filteredHistory, statType, t, lang));
 this.scrollBarChartToEnd();
