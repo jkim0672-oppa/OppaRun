@@ -11715,11 +11715,8 @@ try {
       _wrapGraph('ei', _eiSvg, diagAxisLabelsHtml) + '</div>';
   }
 } catch (eEi) { try { jrLogErr('eiCard', eEi); } catch (e2) {} }
-const _ov = buildDiagOverall(r, 90);
-const overallCardHtml = _ov ? '<div class="diag-card"><div class="diag-label">' + (lang === 'ko' ? '오버롤 그래프' : 'OVERALL GRAPH') + '</div><div class="diag-graph-wrap" onclick="ui.openDiagGraphFullscreen(\'all\',' + r.id + ')"><div style="margin:8px 0 6px;">' + _ov.svg + '</div><div style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-xs);font-weight:800;">' + _ov.series.map(d => '<span style="color:' + d.c + ';">\u25CF ' + d.name + '</span>').join('') + '</div>' + _expandHint + '</div></div>' : '';
 // [수정 2026-11-09] 진단 카드 순서를 같은 계열끼리 재배치: 종합 → 속도·리듬(시간·페이스·케이던스·보폭) → 폼·역학(GCT·밸런스·체공·린각도) → 강도·심폐(파워·심박·EI·VO2MAX) → 환경·회복(고도·리커버리)
 contentArea.innerHTML =
-overallCardHtml +
 '<div class="diag-card lk-dyn"><div class="diag-label">' + (effIsSimple ? (t.diagEffScoreSimple || t.diagEffScore) : t.diagEffScore) + '</div><div class="diag-val-group"><div class="diag-main-val" style="color:' + effColor + '">' + effScore + ' <span style="font-size:var(--fs-md);color:#aaa">/ 100</span></div>' + (effIsSimple ? '' : '<div class="diag-ref">Ref: ≥80</div>') + '</div><div class="diag-tip">' + effComment + '</div>' + (effScore !== '--' ? '<div style="margin-top:6px;font-size:var(--fs-xxs);color:#888;font-weight:700;">' + (effIsSimple ? (t.diagEffNoteSimple || '') : (t.diagEffNote || '')) + '</div>' : '') + '</div>' +
 '<div class="diag-card"><div class="diag-label">' + (t.time||'TIME') + '</div><div class="diag-val-group"><div class="diag-main-val">' + (r.time ? fmtHMS(r.time) : '--') + '</div></div>' +
 '<div style="margin-top:6px;font-size:var(--fs-sm);color:#aaa;font-weight:700;">' + (t.speed||'SPEED') + ' : ' + (() => { const p=r.avgPace||r.pace; if(p&&p.includes("'")){const parts=p.replace('"','').split("'");const min=parseInt(parts[0])||5;const sec=parseInt(parts[1])||0;const kmh=60/(min+sec/60); return this.currentUnit==='mile'?(kmh*0.621371).toFixed(1)+' mi/h':kmh.toFixed(1)+' km/h';} return '--'; })() + '</div>' +
@@ -25611,90 +25608,6 @@ function buildPaceBarChartHtml(o) {
     + (scroll ? '<div id="dgfs-scroller" style="overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;padding-bottom:2px;"><div style="width:' + W + 'px;">' + body + '</div></div>' : body);
   return { html: html, scroll: scroll, scrollW: W };
 }
-// [추가 2026-12-22] 오버롤 그래프: 페이스·케이던스·파워·심박·고도를 같은 거리축에 겹쳐 그린다. 선마다 자기 최저~최고로 높이를 맞춘다.
-const diagOverallOff = new Set();
-function buildDiagOverall(r, H) {
-  const ko = storage.getLang() === 'ko', raw = r.diagSplits || [];
-  if (raw.length < 2) return null;
-  const G = groupDiagSplits(raw, 60, 0.1), sp = G.splits, W = 320;
-  const kms = sp.map(s => parseFloat(s.km) || 0), total = kms[kms.length - 1] || 1;
-  const X = (i) => 4 + kms[i] / total * (W - 8);
-  const paceTxt = (v) => { const t = Math.round(v); let s = Math.floor(t / 60) + "'" + String(t % 60).padStart(2, '0') + '"'; return ui.currentUnit === 'mile' ? ui.convertPaceToUnit(s, 'mile') : s; };
-  const num = (v) => (typeof v === 'number' && isFinite(v)) ? v : null;
-  const defs = [
-    { k: 'alt', name: ko ? '고도' : 'Elev', c: '#90a4ae', min: 10, get: s => num(s.altTo), f: v => Math.round(v) + ' m' },
-    { k: 'pace', name: ko ? '페이스' : 'Pace', c: '#00ff88', min: 60, inv: true, lead: GRAPH_LEAD_SEC.pace, get: s => paceStrToSeconds(s.pace) || null, f: paceTxt },
-    { k: 'cadence', name: ko ? '케이던스' : 'Cadence', c: '#4fc3f7', min: 16, lead: GRAPH_LEAD_SEC.cad, get: s => (s.cadN == null || s.cadN >= 3) ? num(s.avgCadence) : null, f: v => Math.round(v) + ' SPM' },
-    { k: 'power', name: ko ? '파워' : 'Power', c: '#ffb74d', min: 60, get: s => num(s.power), f: v => Math.round(v) + ' W' },
-    { k: 'hr', name: ko ? '심박' : 'HR', c: '#ff5c7a', min: 30, lead: GRAPH_LEAD_SEC.hr, get: s => num(s.avgHr) || null, f: v => Math.round(v) + ' BPM' }
-  ];
-  const series = [];
-  defs.forEach(d => {
-    if (d.k === 'power' && document.body.classList.contains('prem-lock-pow')) return;
-    let vals = sp.map(d.get);
-    if (d.k !== 'alt') {
-      const ex = G.grouped ? addSliverEdge(sp, new Set()) : getGraphEdgeSet(sp, vals, d.lead ? getLeadExcludeCount(sp, d.lead) : 1);
-      vals = vals.map((v, i) => ex.has(i) ? null : v);
-    }
-    const good = vals.filter(v => v != null);
-    if (good.length < 2) return;
-    let lo = Math.min(...good), hi = Math.max(...good);
-    const min = lo, max = hi;
-    if (hi - lo < d.min) { const c = (hi + lo) / 2; lo = c - d.min / 2; hi = c + d.min / 2; }
-    series.push(Object.assign(d, { vals: vals, lo: lo, hi: hi, vmin: min, vmax: max }));
-  });
-  if (!series.length) return null;
-  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="display:block;width:100%;height:' + H + 'px;">';
-  [0.25, 0.5, 0.75].forEach(q => { svg += '<line x1="0" x2="' + W + '" y1="' + H * q + '" y2="' + H * q + '" stroke="#262626" vector-effect="non-scaling-stroke"/>'; });
-  series.forEach(d => {
-    if (diagOverallOff.has(d.k)) return;
-    const pts = [];
-    d.vals.forEach((v, i) => {
-      if (v == null) return;
-      let t = (v - d.lo) / (d.hi - d.lo); if (d.inv) t = 1 - t;
-      const y = d.k === 'alt' ? H - t * H * 0.35 - H * 0.04 : H * 0.92 - t * H * 0.84;
-      pts.push(X(i).toFixed(1) + ' ' + y.toFixed(1));
-    });
-    const path = 'M' + pts.join('L');
-    if (d.k === 'alt') svg += '<path d="' + path + 'L' + pts[pts.length - 1].split(' ')[0] + ' ' + H + 'L' + pts[0].split(' ')[0] + ' ' + H + 'Z" fill="' + d.c + '" fill-opacity="0.22"/>';
-    else svg += '<path d="' + path + '" fill="none" stroke="' + d.c + '" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
-  });
-  return { svg: svg + '</svg>', series: series, sp: sp, kms: kms, total: total, ko: ko };
-}
-function renderDiagOverall(r) {
-  const o = buildDiagOverall(r, 240); if (!o) return;
-  const el = (n) => document.getElementById('diag-graph-fs-' + n);
-  const mile = ui.currentUnit === 'mile', dist = (km) => (km * (mile ? 0.621371 : 1)).toFixed(2) + (mile ? ' mi' : ' km');
-  window._dgfsCur = { metricKey: 'all', id: r.id };
-  el('title').textContent = o.ko ? '오버롤 그래프' : 'Overall graph';
-  el('sub').textContent = ui.formatRecordDateTimeLocalized(r.date) + (r.dist ? ' \u00b7 ' + r.dist + ' km' : '');
-  el('zoomtoggle').innerHTML = o.series.map(d => {
-    const off = diagOverallOff.has(d.k);
-    return '<button type="button" data-k="' + d.k + '" style="border-color:' + d.c + ';color:' + (off ? '#666' : '#000') + ';background:' + (off ? '#1a1a1a' : d.c) + ';">' + d.name + '</button>';
-  }).join('');
-  el('zoomtoggle').querySelectorAll('button').forEach(b => { b.onclick = () => { const k = b.getAttribute('data-k'); if (!diagOverallOff.delete(k)) diagOverallOff.add(k); renderDiagOverall(r); }; });
-  const wrap = el('svgwrap');
-  wrap.innerHTML = '<div id="dgov-plot" style="position:relative;touch-action:pan-y;">' + o.svg + '<div id="dgov-cur" style="position:absolute;top:0;bottom:0;width:1px;background:#fff;display:none;pointer-events:none;"></div></div>'
-    + '<div style="display:flex;justify-content:space-between;font-size:var(--fs-xs);color:#aaa;font-weight:700;margin-top:6px;"><span>0</span><span>' + dist(o.total / 2) + '</span><span>' + dist(o.total) + '</span></div>';
-  el('axis').innerHTML = '';
-  el('note').innerHTML = o.ko ? '그래프를 누르거나 밀면 그 지점의 값이 보여요. 선마다 높이 기준이 달라요(페이스는 위가 빠름).' : 'Touch or drag to read values. Each line has its own scale (higher pace = faster).';
-  const row = (d, txt) => '<div class="diag-graph-fs-stat"><div class="diag-graph-fs-stat-label" style="color:' + d.c + ';">' + d.name + '</div><div class="diag-graph-fs-stat-val" style="font-size:var(--fs-sm);">' + txt + '</div></div>';
-  const ranges = () => o.series.map(d => row(d, d.inv ? d.f(d.vmin) + '~' + d.f(d.vmax) : d.f(d.vmin).replace(/ \D+$/, '') + '~' + d.f(d.vmax))).join('');
-  el('stats').innerHTML = ranges();
-  const plot = document.getElementById('dgov-plot'), cur = document.getElementById('dgov-cur');
-  const show = (e) => {
-    const box = plot.getBoundingClientRect();
-    const km = Math.min(1, Math.max(0, ((e.clientX - box.left) / box.width * 320 - 4) / 312)) * o.total;
-    let i = 0; o.kms.forEach((k, j) => { if (Math.abs(k - km) < Math.abs(o.kms[i] - km)) i = j; });
-    cur.style.display = 'block'; cur.style.left = ((4 + o.kms[i] / o.total * 312) / 320 * 100) + '%';
-    el('note').innerHTML = '<b style="color:#fff;">' + dist(o.kms[i]) + (o.sp[i].t_sec != null ? ' \u00b7 ' + fmtDiagAxisTime(o.sp[i].t_sec) : '') + '</b>';
-    el('stats').innerHTML = o.series.map(d => row(d, d.vals[i] == null ? '--' : d.f(d.vals[i]))).join('');
-  };
-  plot.addEventListener('pointerdown', show);
-  plot.addEventListener('pointermove', show);
-  const list = el('list'); list.innerHTML = ''; list.style.display = 'none';
-  document.getElementById('diag-graph-fullscreen-overlay').classList.add('active');
-}
 UIManager.prototype.openDiagGraphFullscreen = function(metricKey, id, isRerender) {
 // [추가 2026-12-06] 그래프 확대 화면은 PRO 기능: 잠겨 있으면 PRO란? 안내 화면으로
 if (!isRerender) { try { if (premium._graphFsLock) { premium.openProInfo(); return; } } catch (e) {} }
@@ -25702,7 +25615,6 @@ const h = storage.loadHistory();
 const r = h.find(rec => rec.id === id);
 const rawSplits = (r && r.diagSplits) || [];
 if (!r || rawSplits.length < 2) return;
-if (metricKey === 'all') { renderDiagOverall(r); if (!isRerender) { try { history.pushState({ jrPage: 'diagGraphFull' }, ''); } catch (e) {} } return; }
 // [추가 2026-10-31] 10개 초과 구간은 5km 등 보기 좋은 단위로 묶어서 점/번호/목록을 최대 10개 안팎으로 표시(작은 카드와 동일 규칙)
 // 설정 > 확대 그래프: 상세(켜짐)면 15km까지 200m 구간·좌우 스크롤(이후 500m→1km 단위 자동), 꺼짐(기본)이면 기존처럼 약 10점으로 묶음.
 let _detail = true; try { _detail = storage.loadProfile().diagDetailGraph !== false; } catch (e) {} // [수정 2026-11-26] 설정값이 없으면 상세(100m)가 기본: 100m 스퍼트(예: 4'20")가 km 평균에 묻히지 않게
