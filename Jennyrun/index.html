@@ -11911,13 +11911,25 @@ function jrFrDetSample(m, e, acc, now) {
   d.t0 = now - 10000; d.n = d.rot = d.f = d.x = d.y = d.z = 0; // 다음 30초 창
   if (!change) return;
   d.cur = pos;
-  if (first) d.base = m.vertScale; // 손·암밴드에 쓰는 원래 프리런 계수
+  if (first) { d.base = m.vertScale; d.baseSlope = m.vertSpeedSlope || 0; d.baseRef = m.vertRefSpeed || 0; } // 손·암밴드에 쓰는 원래 프리런 값
   // 수직진동 계수만 감지 위치에 맞춘다(프리런 전용 인스턴스, 저장소는 읽기만)
   let vs = d.base;
   if (pos === 'chest') {
     let ov; try { ov = ((storage.loadProfile().motionCalibOverrides || {}).chest || {}).vertScale; } catch (err) {}
     vs = (typeof ov === 'number') ? ov : DEVICE_MOTION_PROFILES.chest.vertScale;
   } else if (pos === 'waist') vs = FREERUN_WAIST_VERT_SCALE;
+  // [추가 2026-12-26] 가슴·허리에 저장한 속도 보정(vertSpeedSlope)도 프리런이 읽어 쓴다
+  let slope = d.baseSlope, ref = d.baseRef;
+  if (pos === 'chest' || pos === 'waist') {
+    let o = {}; try { o = (storage.loadProfile().motionCalibOverrides || {})[pos] || {}; } catch (err) {}
+    const has = typeof o.vertSpeedSlope === 'number' && typeof o.vertRefSpeed === 'number';
+    slope = has ? o.vertSpeedSlope : 0; ref = has ? o.vertRefSpeed : 0;
+    if (pos === 'waist') { // 프리런 허리는 계수가 달라서 기울기도 같은 비율로 환산
+      const w = (typeof o.vertScale === 'number') ? o.vertScale : (DEVICE_MOTION_PROFILES.waist || {}).vertScale;
+      if (w > 0) slope *= vs / w;
+    }
+  }
+  m.vertSpeedSlope = slope; m.vertRefSpeed = ref;
   if (vs > 0 && m.vertScale > 0) {
     if (first) m.vertCmAccumulator *= vs / m.vertScale; // 첫 판독 전 누적분만 환산(이후 구간은 그때의 위치 그대로 둔다)
     m.vertScale = vs;
