@@ -1,1 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>찬송 반주</title>
+<style>
+:root{color-scheme:light dark;--bg:#f7f8f6;--ink:#17231f;--sub:#5d6b66;--line:#cfd8d3;--chord:#0b6e69;--card:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#101917;--ink:#e8efec;--sub:#9aaba5;--line:#2c3b37;--chord:#5fd0c4;--card:#17221f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:16px 16px 90px}
+h1,h2{font-family:serif;margin:0 0 12px}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+input,textarea{width:100%;margin-bottom:10px}
+textarea{min-height:220px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.song{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:14px 2px}
+.song b{color:var(--chord);display:inline-block;min-width:3.5em}
+#sheet{font-size:20px;font-family:serif}
+.line{min-height:1.4em;margin-bottom:.35em}
+.seg{display:inline-block;vertical-align:bottom;white-space:pre}
+.seg i{display:block;font:bold .85em system-ui;color:var(--chord);min-height:1.4em;padding-right:.4em}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px;display:flex;gap:8px;align-items:center}
+.bar input{flex:1;margin:0;padding:0}
+p.s{color:var(--sub)}
+[hidden]{display:none!important}
+.pg{container-type:inline-size;position:relative;margin:0 -16px 8px}.pg img{display:block;width:100%}.mk{position:absolute;transform:translate(-50%,-50%);font:bold calc(var(--fs,2.6)*1cqw) system-ui;line-height:1;color:#000;text-shadow:0 0 2px #fff,0 0 2px #fff;padding:4px;white-space:nowrap}#wrap{overflow-x:auto;margin:0 -16px;padding:0 16px}
+#crop{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px}
+#area{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;width:100%}
+#box{position:relative;touch-action:none;overflow:hidden;line-height:0}
+#box img{max-width:calc(100vw - 24px);max-height:calc(100vh - 170px);pointer-events:none}
+#sel{position:absolute;border:3px solid #0b9e96;box-shadow:0 0 0 2000px #0008}
+#langs{display:flex;width:max-content;margin:0 0 10px auto;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:var(--card)}
+#langs button{border:0;border-radius:0;background:none;padding:6px 14px;font-size:14px;font-weight:bold}
+#langs button[aria-pressed=true]{background:var(--chord);color:var(--bg)}
+/* 컬러 테마 */
+:root{color-scheme:light;--bg:#fafbfb;--ink:#1d2433;--sub:#667085;--line:#e1e5ea;--chord:#27584a;--card:#fff}
+h1{font-family:system-ui;font-weight:800}
+button{border-radius:10px;font-weight:600}
+#add,#save,#cut,#play{background:#27584a;border-color:#27584a;color:#fff}
+.song{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.mk{color:#000}
+@media print{
+ @page{margin:8mm}
+ body{background:#fff;padding:0;min-height:0}
+ #view>.row,#title,#tool,.bar{display:none!important}
+ #wrap{overflow:visible;margin:0;padding:0}
+ #pages{width:100%!important}
+ .pg{margin:0 auto;width:min(100%,calc(var(--r,.7)*255mm));break-inside:avoid}
+ .pg+.pg{break-before:page}
+}
+</style>
+</head>
+<body>
+<section id="list">
+ <div id="langs"><button data-l="en">EN</button><button data-l="ko">한글</button></div>
+ <h1>찬송 반주</h1>
+ <input id="q" placeholder="장 번호나 제목 검색">
+ <div class="row"><button id="add">곡 추가</button><button id="bk">백업</button><button id="rs">복원</button></div>
+ <input id="bkfile" type="file" accept=".json,application/json" hidden>
+ <p id="bkmsg" class="s"></p>
+ <div id="songs"></div>
+</section>
+<section id="view" hidden>
+ <div class="row"><button class="home">목록</button><button id="mode">코드 붙이기</button><button id="print">인쇄</button><button id="del">삭제</button></div>
+ <h2 id="title"></h2>
+ <div class="row"><button id="zo">축소</button><button id="zi">확대</button><button id="down">키 −</button><button id="up">키 +</button><button id="clean"></button><span id="kv"></span></div>
+ <div id="tool" hidden><p class="s">코드를 적고 사진의 원하는 자리를 누르세요. 붙인 코드를 누르면 지워져요.</p><input id="chord" placeholder="예: G, D7, Em">
+<div class="row"><button id="small">코드 작게</button><button id="big">코드 크게</button></div></div>
+ <div id="wrap"><div id="pages"></div></div>
+ <div class="bar"><button id="play">자동 스크롤</button><input id="speed" type="range" min="4" max="60" value="16" aria-label="스크롤 속도"></div>
+</section>
+<section id="form" hidden>
+ <h2>곡 추가</h2>
+ <p class="s">두 쪽이면 한 장씩 더 넣으세요.</p>
+ <div class="row"><button id="camB">사진 찍기</button><button id="fileB">앨범에서 불러오기</button></div>
+ <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+ <input id="file" type="file" accept="image/*" multiple hidden>
+ <div id="preview"></div>
+ <input id="no" inputmode="numeric" placeholder="장 번호">
+ <input id="name" placeholder="제목">
+ <p id="msg" class="s"></p>
+ <div class="row"><button id="save">저장</button><button class="home">취소</button></div>
+</section>
+<div id="crop" hidden>
+ <p class="s">악보의 한쪽 모서리에서 반대쪽 모서리까지 손가락으로 끌어 주세요.</p>
+ <div id="area"><div id="box"><img id="cimg" alt=""><div id="sel" hidden></div></div></div>
+ <div class="row"><button id="cut">이대로 자르기</button><button id="whole">자르지 않기</button></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
 
+const EN={"인쇄": "Print", "찬송 반주": "Hymn Chords", "장 번호나 제목 검색": "Search by number or title", "곡 추가": "Add song", "백업": "Back up", "복원": "Restore", "목록": "List", "코드 붙이기": "Add chords", "붙이기 끝": "Done", "삭제": "Delete", "정말 삭제": "Confirm", "한 번 더 누르면 삭제": "Tap again to delete", "축소": "Zoom out", "확대": "Zoom in", "키 −": "Key −", "키 +": "Key +", "선명하게": "Enhance", "원본 보기": "Original", "코드를 적고 사진의 원하는 자리를 누르세요. 붙인 코드를 누르면 지워져요.": "Type a chord, then tap the spot on the photo. Tap an added chord to remove it.", "예: G, D7, Em": "e.g. G, D7, Em", "코드 작게": "Smaller chords", "코드 크게": "Larger chords", "자동 스크롤": "Auto scroll", "멈춤": "Stop", "스크롤 속도": "Scroll speed", "두 쪽이면 한 장씩 더 넣으세요.": "For two pages, add one photo at a time.", "사진 찍기": "Take photo", "앨범에서 불러오기": "From gallery", "장 번호": "Hymn number", "제목": "Title", "저장": "Save", "취소": "Cancel", "악보의 한쪽 모서리에서 반대쪽 모서리까지 손가락으로 끌어 주세요.": "Drag from one corner of the music to the opposite corner.", "이대로 자르기": "Crop", "자르지 않기": "Don’t crop", "저장하지 못했어요. 저장 공간을 확인하세요.": "Couldn’t save. Check your storage space.", "찾는 곡이 없어요.": "No songs found.", "곡 추가를 눌러 찬송가를 찍어 넣으세요.": "Tap Add song to photograph your first hymn.", "사진을 준비하고 있어요.": "Preparing photo…", "사진을 열 수 없어요. 다른 사진을 골라 주세요.": "Can’t open that photo. Choose another one.", "사진과, 장 번호나 제목을 넣어 주세요.": "Add a photo and a number or title.", "삭제하지 못했어요.": "Couldn’t delete.", "백업할 곡이 없어요.": "There are no songs to back up.", "저장할 위치를 고르세요.": "Choose where to save.", "다운로드 폴더에서 {x} 파일을 확인하세요.": "Check your Downloads folder for {x}.", "{x}곡을 복원했어요.": "Restored songs: {x}", "복원하지 못했어요. 백업 파일이 맞는지 확인하세요.": "Couldn’t restore. Check that this is a backup file.", "저장소를 열 수 없어요.": "Can’t open storage."};
+let lang='en';try{lang=localStorage.getItem('lang')||'en'}catch(e){}
+const T=k=>lang==='ko'?k:EN[k]||k;
+// 화면에 처음부터 있는 글은 원문을 기억해 두고 바꿈
+const texts=[],attrs=[];
+const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+while(walk.nextNode()){const n=walk.currentNode,k=n.nodeValue.trim();if(EN[k])texts.push([n,k])}
+for(const e of document.querySelectorAll('[placeholder],[aria-label]'))for(const a of ['placeholder','aria-label'])if(e.hasAttribute(a))attrs.push([e,a,e.getAttribute(a)]);
+function applyLang(){
+ for(const [n,k] of texts)n.nodeValue=T(k);
+ for(const [e,a,k] of attrs)e.setAttribute(a,T(k));
+ document.documentElement.lang=lang;document.title=T('찬송 반주');
+ for(const b of document.querySelectorAll('[data-l]'))b.setAttribute('aria-pressed',b.dataset.l===lang);
+}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let db,songs=[],cur,imgs=[],busy=false,edit=false,zoom=100,timer,lock;
+const req=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('s',mode),r=fn(t.objectStore('s'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
+const put=()=>req('readwrite',o=>o.put(cur)).catch(()=>alert(T('저장하지 못했어요. 저장 공간을 확인하세요.')));
+const SHARP=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],FLAT={Db:1,Eb:3,Gb:6,Ab:8,Bb:10};
+const shift=(c,n)=>n%12===0?c:c.replace(/(^|\/)([A-G][#b]?)/g,(m,p,r)=>{const i=r in FLAT?FLAT[r]:SHARP.indexOf(r);return i<0?m:p+SHARP[((i+n)%12+12)%12]});
+function stop(){clearInterval(timer);timer=null;$('play').textContent=T('자동 스크롤')}
+function show(id){
+ stop();for(const s of ['list','view','form'])$(s).hidden=s!==id;
+ if(id!=='view'&&lock){lock.release().catch(()=>{});lock=null}
+ scrollTo(0,0);
+}
+function render(){
+ const q=$('q').value.trim();
+ const found=songs.filter(s=>(s.no+' '+s.name).replace(/ /g,'').includes(q.replace(/ /g,''))).sort((a,b)=>(+a.no||9999)-(+b.no||9999));
+ $('songs').replaceChildren(...found.map(s=>{const b=el('button','song');b.append(el('b','',s.no||'–'),s.name);b.onclick=()=>open(s);
+  const d=el('button','',T('삭제'));d.style.flex='none';
+  d.onclick=async()=>{
+   if(d.textContent===T('삭제')){d.textContent=T('정말 삭제');return}
+   try{await req('readwrite',o=>o.delete(s.id))}catch(e){alert(T('삭제하지 못했어요.'));return}
+   songs=songs.filter(x=>x!==s);render()};
+  const row=el('div','row');b.style.flex='1';b.style.width='auto';row.style.margin='0';row.append(b,d);return row}));
+ if(!found.length)$('songs').append(el('p','s',q?T('찾는 곡이 없어요.'):T('곡 추가를 눌러 찬송가를 찍어 넣으세요.')));
+}
+function home(){render();show('list')}
+function draw(){
+ $('kv').textContent=(cur.key>0?'+':'')+cur.key;
+ $('clean').textContent=cur.raw?T('선명하게'):T('원본 보기');
+ $('mode').textContent=edit?T('붙이기 끝'):T('코드 붙이기');$('tool').hidden=!edit;
+ $('pages').style.width=zoom+'%';
+ $('pages').style.setProperty('--fs',cur.fs||2.6);
+ $('pages').replaceChildren(...cur.imgs.map((src,n)=>{
+  const pg=el('div','pg'),im=el('img');im.src=src;pg.append(im);
+  if(!cur.raw)clean(src).then(u=>im.src=u).catch(()=>{});
+  im.onload=()=>pg.style.setProperty('--r',im.naturalWidth/im.naturalHeight);
+   pg.onclick=e=>{
+   const t=$('chord').value.trim().replace(/(^|\/)([a-g])/g,(m,a,b)=>a+b.toUpperCase());if(!edit||!t)return;
+   const r=pg.getBoundingClientRect();
+   cur.marks.push({n,t:shift(t,-cur.key),x:(e.clientX-r.left)/r.width*100,y:(e.clientY-r.top)/r.height*100});put();draw();
+  };
+  for(const m of cur.marks.filter(m=>m.n===n)){
+   const k=el('span','mk',shift(m.t,cur.key));k.style.left=m.x+'%';k.style.top=m.y+'%';
+   k.onclick=e=>{e.stopPropagation();if(!edit)return;cur.marks.splice(cur.marks.indexOf(m),1);put();draw()};
+   pg.append(k);
+  }
+  return pg}));
+}
+async function open(s){
+ cur=s;edit=false;zoom=100;$('del').textContent=T('삭제');
+ $('title').textContent=(s.no?(lang==='ko'?s.no+'장 ':'#'+s.no+' '):'')+s.name;draw();show('view');
+ try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+}
+const shrink=f=>new Promise((ok,no)=>{const u=URL.createObjectURL(f),i=new Image();
+ i.onload=()=>{const k=Math.min(1,2400/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.9))};
+ i.onerror=no;i.src=u});
+const done=new Map();
+// 종이 밝기를 추정해 그림자를 없애고 글자를 진하게
+const clean=src=>{
+ if(!done.has(src))done.set(src,new Promise((ok,no)=>{const i=new Image();i.onerror=no;i.onload=()=>{
+  const W=i.width,H=i.height,c=el('canvas'),x=c.getContext('2d',{willReadFrequently:true});c.width=W;c.height=H;x.drawImage(i,0,0);
+  const w=Math.ceil(W/12),h=Math.ceil(H/12),sm=el('canvas'),sx=sm.getContext('2d');sm.width=w;sm.height=h;sx.drawImage(i,0,0,w,h);
+  const d=sx.getImageData(0,0,w,h),g=new Uint8Array(w*h);
+  for(let n=0;n<w*h;n++)g[n]=d.data[n*4]*.3+d.data[n*4+1]*.59+d.data[n*4+2]*.11;
+  for(let y=0;y<h;y++)for(let q=0;q<w;q++){let m=0;
+   for(let b=Math.max(0,y-2);b<=Math.min(h-1,y+2);b++)for(let a=Math.max(0,q-2);a<=Math.min(w-1,q+2);a++)m=Math.max(m,g[b*w+a]);
+   const n=(y*w+q)*4;d.data[n]=d.data[n+1]=d.data[n+2]=m}
+  sx.putImageData(d,0,0);
+  const bg=el('canvas'),bx=bg.getContext('2d',{willReadFrequently:true});bg.width=W;bg.height=H;bx.drawImage(sm,0,0,W,H);
+  const o=x.getImageData(0,0,W,H),p=o.data,b=bx.getImageData(0,0,W,H).data;
+  for(let n=0;n<p.length;n+=4){const v=(p[n]*.3+p[n+1]*.59+p[n+2]*.11)/(b[n]||1);p[n]=p[n+1]=p[n+2]=(v-.45)/.4*255}
+  x.putImageData(o,0,0);ok(c.toDataURL('image/jpeg',.9))};i.src=src}));
+ return done.get(src);
+};
+const crop=src=>new Promise(ok=>{
+ const im=$('cimg'),box=$('box'),sel=$('sel');let a=null,r=null;
+ sel.hidden=true;$('crop').hidden=false;im.src=src;
+ const pos=e=>{const b=box.getBoundingClientRect(),f=v=>Math.min(1,Math.max(0,v));return{x:f((e.clientX-b.left)/b.width),y:f((e.clientY-b.top)/b.height)}};
+ box.onpointerdown=e=>{a=pos(e);box.setPointerCapture(e.pointerId)};
+ box.onpointermove=e=>{if(!a)return;const p=pos(e);r={x:Math.min(a.x,p.x),y:Math.min(a.y,p.y),w:Math.abs(a.x-p.x),h:Math.abs(a.y-p.y)};
+  sel.hidden=false;Object.assign(sel.style,{left:r.x*100+'%',top:r.y*100+'%',width:r.w*100+'%',height:r.h*100+'%'})};
+ box.onpointerup=box.onpointercancel=()=>a=null;
+ const end=u=>{$('crop').hidden=true;ok(u)};
+ $('whole').onclick=()=>end(src);
+ $('cut').onclick=()=>{
+  if(!r||r.w<.05||r.h<.05)return;
+  const c=el('canvas');c.width=r.w*im.naturalWidth;c.height=r.h*im.naturalHeight;
+  c.getContext('2d').drawImage(im,r.x*im.naturalWidth,r.y*im.naturalHeight,c.width,c.height,0,0,c.width,c.height);
+  end(c.toDataURL('image/jpeg',.9))};
+});
+const preview=()=>$('preview').replaceChildren(...imgs.map(src=>{const i=el('img');i.src=src;i.style.cssText='width:80px;margin:0 8px 10px 0';return i}));
+$('add').onclick=()=>{imgs=[];preview();$('no').value=$('name').value=$('file').value=$('cam').value=$('msg').textContent='';show('form')};
+$('camB').onclick=()=>$('cam').click();
+$('fileB').onclick=()=>$('file').click();
+$('file').onchange=$('cam').onchange=async e=>{
+ const input=e.target;
+ busy=true;$('msg').textContent=T('사진을 준비하고 있어요.');
+ try{for(const f of [...input.files])imgs.push(await crop(await shrink(f)));$('msg').textContent=''}
+ catch(e){$('msg').textContent=T('사진을 열 수 없어요. 다른 사진을 골라 주세요.')}
+ busy=false;preview();input.value='';
+};
+$('save').onclick=async()=>{
+ const no=$('no').value.trim(),name=$('name').value.trim();
+ if(busy)return;
+ if(!imgs.length||!(no||name)){$('msg').textContent=T('사진과, 장 번호나 제목을 넣어 주세요.');return}
+ const s={id:Date.now(),no,name,imgs,marks:[],key:0};
+ try{await req('readwrite',o=>o.put(s))}catch(e){$('msg').textContent=T('저장하지 못했어요. 저장 공간을 확인하세요.');return}
+ songs.push(s);open(s);
+};
+$('del').onclick=async()=>{
+ if($('del').textContent===T('삭제')){$('del').textContent=T('한 번 더 누르면 삭제');return}
+ await req('readwrite',o=>o.delete(cur.id));songs=songs.filter(s=>s!==cur);home();
+};
+$('clean').onclick=()=>{cur.raw=!cur.raw;put();draw()};
+$('print').onclick=()=>{edit=false;draw();setTimeout(()=>window.Android?Android.print():window.print(),300)};
+$('mode').onclick=()=>{edit=!edit;draw()};
+const size=d=>{cur.fs=Math.min(5,Math.max(1.4,Math.round(((cur.fs||2.6)+d)*10)/10));put();draw()};
+$('small').onclick=()=>size(-.3);
+$('big').onclick=()=>size(.3);
+$('zi').onclick=()=>{zoom=Math.min(250,zoom+25);draw()};
+$('zo').onclick=()=>{zoom=Math.max(100,zoom-25);draw()};
+$('up').onclick=()=>{cur.key=(cur.key+1)%12;put();draw()};
+$('down').onclick=()=>{cur.key=(cur.key-1)%12;put();draw()};
+$('play').onclick=()=>{
+ if(timer)return stop();
+ $('play').textContent=T('멈춤');let y=scrollY;
+ timer=setInterval(()=>{y+=$('speed').value/20;scrollTo(0,y);if(innerHeight+scrollY>=document.body.scrollHeight-2)stop()},50);
+};
+$('bk').onclick=()=>{
+ if(!songs.length){$('bkmsg').textContent=T('백업할 곡이 없어요.');return}
+ const text=JSON.stringify(songs),name='hymn-backup-'+new Date().toLocaleDateString('sv')+'.json';
+ if(window.Android){
+  Android.start();
+  for(let i=0;i<text.length;i+=500000)Android.add(text.slice(i,i+500000));
+  Android.save(name);$('bkmsg').textContent=T('저장할 위치를 고르세요.');
+ }else{
+  const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();
+  $('bkmsg').textContent=T('다운로드 폴더에서 {x} 파일을 확인하세요.').replace('{x}',name);
+ }
+};
+$('rs').onclick=()=>$('bkfile').click();
+$('bkfile').onchange=async()=>{
+ const f=$('bkfile').files[0];if(!f)return;
+ try{
+  const list=JSON.parse(await f.text());
+  const good=s=>s&&s.id&&typeof s.name==='string'&&typeof s.no==='string'&&Array.isArray(s.marks)&&Array.isArray(s.imgs)&&s.imgs.every(i=>typeof i==='string'&&i.startsWith('data:image/'));
+  if(!Array.isArray(list)||!list.every(good))throw 0;
+  for(const s of list)await req('readwrite',o=>o.put(s));
+  songs=await req('readonly',o=>o.getAll());render();$('bkmsg').textContent=T('{x}곡을 복원했어요.').replace('{x}',list.length);
+ }catch(e){$('bkmsg').textContent=T('복원하지 못했어요. 백업 파일이 맞는지 확인하세요.')}
+ $('bkfile').value='';
+};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{lang=b.dataset.l;try{localStorage.setItem('lang',lang)}catch(e){}$('bkmsg').textContent='';applyLang();render()});
+applyLang();
+$('q').oninput=render;
+document.querySelectorAll('.home').forEach(b=>b.onclick=home);
+const o=indexedDB.open('hymns',1);
+o.onupgradeneeded=()=>o.result.createObjectStore('s',{keyPath:'id'});
+o.onsuccess=async()=>{db=o.result;songs=await req('readonly',s=>s.getAll());home()};
+o.onerror=()=>alert(T('저장소를 열 수 없어요.'));
+</script>
+</body>
+</html>
